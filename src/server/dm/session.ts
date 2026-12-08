@@ -2,13 +2,15 @@ import "server-only";
 // Solo macera oturum servisi: macera oluşturma, oyuncu eylemi, zar atışı, sıkıştırma.
 // Tüm AI çağrıları burada (sunucuda) yapılır; istemci yalnızca anlatım metni ve genel görünümü alır.
 import { Prisma } from "@prisma/client";
-import { anthropicCaller, anthropicSummarize, AiProviderError } from "@/ai/anthropic";
 import { DM_TOOLS, type DmToolInput } from "@/ai/dm-tools";
 import {
-  buildRollResultMessage, COMPACTION_THRESHOLD_CHARS, historyWeight, runLoop,
+  buildRollResultMessage, historyWeight, runLoop,
   type LoopEvent, type PendingRoll, type PublicEvent, type StoredMessage,
 } from "@/ai/loop";
-import { PROVIDERS, resolveAi } from "@/ai/registry";
+import { compactionThreshold, makeCaller, summarize } from "@/ai/provider";
+import { AiProviderError } from "@/ai/provider-error";
+import { credentialFor, isProviderId, PROVIDERS, resolveAi } from "@/ai/registry";
+import type { ProviderId } from "@/ai/types";
 import { ApiError, notFound } from "@/server/api";
 import { getOwnedCharacter } from "@/server/characters";
 import { db } from "@/server/db";
@@ -23,9 +25,20 @@ const running = new Set<string>();
 
 async function requireAi(userId: string) {
   const ai = await resolveAi(userId);
-  if (!ai) throw new ApiError(409, "AI DM için bir API anahtarı gerekli. Ayarlar'dan Anthropic Claude yapılandır.");
-  if (!PROVIDERS[ai.provider].supported) throw new ApiError(409, `${PROVIDERS[ai.provider].label} için AI DM bağdaştırıcısı henüz yok. Ayarlar'dan Anthropic Claude seç.`);
+  if (!ai) throw new ApiError(409, "Serbest macera için bir AI anlatıcı gerekli. Ayarlar'dan Claude ya da yerel model (Ollama) seç — veya AI gerektirmeyen bir Hazır Macera başlat.");
+  if (!PROVIDERS[ai.provider].supported) throw new ApiError(409, `${PROVIDERS[ai.provider].label} için AI DM bağdaştırıcısı henüz yok. Ayarlar'dan Claude ya da Ollama seç.`);
   return ai;
+}
+
+/** Oturum hangi sağlayıcıyla başladıysa onunla sürer (eski oturumlar: anthropic). */
+async function sessionAi(userId: string, session: { aiProvider: string | null; aiModel: string | null }) {
+  const provider: ProviderId = isProviderId(session.aiProvider) ? session.aiProvider : "anthropic";
+  const apiKey = await credentialFor(userId, provider);
+  if (apiKey === null)
+    throw new ApiError(409, `Bu macera ${PROVIDERS[provider].label} ile başlatıldı ama bu sağlayıcı artık yapılandırılmamış. Ayarlar'dan yeniden yapılandır.`);
+  const model = session.aiModel ?? PROVIDERS[provider].models[0]?.id;
+  if (!model) throw new ApiError(409, "Bu macera için model bilgisi eksik.");
+  return { provider, apiKey, model };
 }
 
 export async function createAdventure(userId: string, input: { characterId: string; title: string; premise?: string; tone: Tone; difficulty: Difficulty }) {
@@ -43,10 +56,10 @@ export async function createAdventure(userId: string, input: { characterId: stri
   const session = await db.gameSession.create({
     data: {
       ownerId: userId, characterId: character.id, mode: "solo", title: input.title.trim(), premise: input.premise?.trim() || null,
-      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiModel: ai.model,
+      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiProvider: ai.provider, aiModel: ai.model,
     },
   });
-  await db.auditLog.create({ data: { userId, action: "adventure.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, model: ai.model } } });
+  await db.auditLog.create({ data: { userId, action: "adventure.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, provider: ai.provider, model: ai.model } } });
   return session;
 }
 
@@ -59,9 +72,10 @@ type ActionKind = { kind: "opening" } | { kind: "action"; text: string } | { kin
 export async function prepareAction(userId: string, sessionId: string, action: ActionKind) {
   const session = await db.gameSession.findFirst({ where: { id: sessionId, ownerId: userId } });
   if (!session) throw notFound("Macera");
+  if (session.mode !== "solo") throw new ApiError(409, "Bu bir AI DM macerası değil.");
   if (!session.characterId || !session.systemPrompt) throw new ApiError(409, "Bu macerada karakter yok.");
   if (session.status !== "active") throw new ApiError(409, "Bu macera tamamlanmış.");
-  const ai = await requireAi(userId);
+  const ai = await sessionAi(userId, session);
   if (running.has(sessionId)) throw new ApiError(409, "Anlatıcı hâlâ önceki eylemi işliyor.");
   if (action.kind === "roll" && !session.pendingRoll) throw new ApiError(409, "Bekleyen bir zar atışı yok.");
   if (action.kind !== "roll" && session.pendingRoll) throw new ApiError(409, "Önce istenen zarı at.");
@@ -86,8 +100,7 @@ export async function prepareAction(userId: string, sessionId: string, action: A
           await db.storyEvent.create({ data: { gameSessionId: sessionId, type: "engine", summary: ev.title, payload: ev as unknown as Prisma.InputJsonValue, visibility: "player" } });
         }
       };
-      const model = session.aiModel ?? ai.model;
-      const callModel = anthropicCaller({ apiKey: ai.apiKey, model, system: session.systemPrompt!, tools: DM_TOOLS });
+      const callModel = makeCaller({ provider: ai.provider, apiKey: ai.apiKey, model: ai.model, system: session.systemPrompt!, tools: DM_TOOLS });
 
       if (action.kind === "roll") {
         const pending = session.pendingRoll as unknown as PendingRoll;
@@ -100,13 +113,13 @@ export async function prepareAction(userId: string, sessionId: string, action: A
         history.push(msg);
       } else {
         let summary: string | null = null;
-        if (action.kind === "action" && historyWeight(history) > COMPACTION_THRESHOLD_CHARS) {
+        if (action.kind === "action" && historyWeight(history) > compactionThreshold(ai.provider)) {
           send({ type: "notice", message: "Anlatıcı önceki bölümleri hafızasına işliyor…" });
-          summary = await anthropicSummarize({
-            apiKey: ai.apiKey, model, system: session.systemPrompt!, tools: DM_TOOLS, history,
-            instruction:
-              "[DM NOTU İSTEĞİ] Bu noktaya kadarki macerayı, sohbet geçmişi silinecekmiş gibi eksiksiz bir DM notu olarak özetle: önemli olaylar, NPC'ler ve ilişkiler, açık hikâye iplikleri, karakterin aldığı kararlar, bulunan eşyalar, gizli bilgiler ve şu anki sahne. Araç çağırma; yalnızca özet metni yaz.",
-          });
+          summary = await summarize(
+            callModel,
+            history,
+            "[DM NOTU İSTEĞİ] Bu noktaya kadarki macerayı, sohbet geçmişi silinecekmiş gibi eksiksiz bir DM notu olarak özetle: önemli olaylar, NPC'ler ve ilişkiler, açık hikâye iplikleri, karakterin aldığı kararlar, bulunan eşyalar, gizli bilgiler ve şu anki sahne. Araç çağırma; yalnızca özet metni yaz.",
+          );
           await db.memoryRecord.create({ data: { gameSessionId: sessionId, kind: "summary", content: summary, importance: 5 } });
           epoch += 1;
           await db.gameSession.update({ where: { id: sessionId }, data: { epoch } });

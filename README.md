@@ -26,26 +26,32 @@ npm run dev                   # http://localhost:3000
 | `npm run db:reset` | Veritabanını sıfırla ve yeniden tohumla |
 | `npm run db:studio` | Prisma Studio |
 
-## Yapay zekâ anahtarları
+## Macera modları ve yapay zekâ
 
-Uygulama anahtarsız tamamen çalışır (karakterler, zarlar, kurallar, günlük). **Solo Macera** (AI DM)
-için bir Anthropic API anahtarı gerekir:
+Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 
-- `.env` içine `ANTHROPIC_API_KEY=...` ekle (sunucu geneli), **veya**
-- **Ayarlar** sayfasından kişisel anahtarını gir (AES-256-GCM ile şifrelenip sunucuda saklanır, tarayıcıya asla geri gönderilmez).
+- **Hazır Macera (AI gerekmez):** CHRONICLES için yazılmış özgün maceralar (ilki: *Karaçam Değirmeni*,
+  seviye 1–3). Seçimler, beceri kontrolleri, savaş, ödüller ve günlük oyun motoruyla çözülür.
+- **Serbest Macera (AI DM):** Serbest metinle oynanır; anlatıcıyı Ayarlar'dan seçersin:
+  - **Anthropic Claude:** `.env` içine `ANTHROPIC_API_KEY=...` ekle **veya** Ayarlar'dan kişisel anahtarını gir
+    (AES-256-GCM ile şifrelenip sunucuda saklanır, tarayıcıya asla geri gönderilmez). Varsayılan model
+    `claude-opus-5-5`; Sonnet 5.5 / Haiku 5.5 seçilebilir. Ret durumunda sunucu tarafı yedek model açıktır.
+  - **Yerel model (Ollama, ücretsiz, anahtarsız):** [Ollama](https://ollama.com/download)'yı kur, araç çağırmayı
+    destekleyen bir model indir (ör. `ollama pull qwen3:8b`), Ayarlar'dan "Yerel model (Ollama)" ve modeli seç.
+    Sunucu varsayılan olarak `http://127.0.0.1:11434` adresine bağlanır; farklıysa `.env` içinde
+    `OLLAMA_BASE_URL` (ve isteğe bağlı `OLLAMA_NUM_CTX`) ayarla. Küçük modeller Claude kadar tutarlı
+    anlatamayabilir; zarları ve mekanikleri her durumda oyun motoru çözer.
 
-Varsayılan model `claude-opus-5-5` (Ayarlar'dan Sonnet 5.5 / Haiku 5.5 seçilebilir). Ret durumunda
-sunucu tarafı yedek model (`fallbacks: "default"`) açıktır. OpenAI bağdaştırıcısı henüz yazılmadı;
-Ayarlar'da "yakında" olarak işaretlidir.
+OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak işaretlidir.
 
 ## Durum
 
 - **Phase 0 — Temel altyapı:** tamamlandı
 - **Phase 1 — Karakterler ve kurallar:** tamamlandı
-- **Phase 2 — Solo Macera (AI DM) ve Macera Günlüğü:** tamamlandı
+- **Phase 2 — Solo Macera (Hazır Macera + AI DM), yerel model desteği ve Macera Günlüğü:** tamamlandı
 - Phase 3–5: yol haritası sayfalarında listelenir (Dünyalar, DM Stüdyosu, Macera Atölyesi)
 
-### Solo Macera nasıl çalışır?
+### Serbest Macera (AI DM) nasıl çalışır?
 
 1. Oyuncu serbest metinle eylemini yazar.
 2. Sunucu, güncel karakter/savaş/hafıza durumunu DM'e sistem mesajı olarak ekler ve modeli akışla çağırır.

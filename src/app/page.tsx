@@ -4,7 +4,7 @@ import { ButtonLink } from "@/components/ui";
 import { getCurrentUser } from "@/server/auth";
 
 const PILLARS = [
-  { icon: Swords, title: "Solo Macera", text: "Yapay zekâ Dungeon Master; serbest eylem, gerçek zar, kalıcı sonuçlar." },
+  { icon: Swords, title: "Solo Macera", text: "AI gerektirmeyen hazır maceralar ya da yapay zekâ Dungeon Master ile serbest oyun; gerçek zar, kalıcı sonuçlar." },
   { icon: Castle, title: "DM Stüdyosu", text: "Kendi dünyanı, sahnelerini, NPC'lerini ve dallanan hikâyelerini kur." },
   { icon: Dices, title: "Gerçek Kurallar", text: "D&D 2024 (SRD 5.2) kuralları deterministik bir oyun motorunda." },
   { icon: Map, title: "Yaşayan Harita", text: "Keşfettikçe açılan dünya haritası ve sis perdesi." },

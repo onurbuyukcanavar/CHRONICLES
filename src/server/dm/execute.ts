@@ -34,6 +34,7 @@ const reject = (msg: string): never => {
 };
 
 const ok = (content: string, events: PublicEvent[] = []): ToolOutcome => ({ content, events });
+const withSuccess = (success: boolean, o: ToolOutcome) => ({ ...o, success });
 
 function healthOf(c: FullCharacter): HealthState {
   return {
@@ -41,7 +42,8 @@ function healthOf(c: FullCharacter): HealthState {
     deathSaveFailures: c.deathSaveFailures, isDead: c.deathSaveFailures >= 3, isStable: false,
   };
 }
-const hpData = (s: HealthState) => ({ currentHp: s.currentHp, tempHp: s.tempHp, deathSaveSuccesses: s.deathSaveSuccesses, deathSaveFailures: s.deathSaveFailures });
+// Anında ölüm (ağır hasar) de kalıcı olsun: ölüm, 3 başarısızlık olarak saklanır.
+const hpData = (s: HealthState) => ({ currentHp: s.currentHp, tempHp: s.tempHp, deathSaveSuccesses: s.deathSaveSuccesses, deathSaveFailures: s.isDead ? 3 : s.deathSaveFailures });
 
 function playerResistances(c: FullCharacter) {
   const sp = SPECIES[c.speciesKey];
@@ -182,17 +184,21 @@ export function describeRoll(input: RollInput, c: FullCharacter): { label: strin
 }
 
 /** Oyuncu "Zarı At"a bastığında: sunucu RNG'siyle atar, sonucu uygular. */
-export async function resolvePlayerRoll(ctx: DmContext, toolUseId: string, input: RollInput): Promise<{ result: PendingToolResult; events: PublicEvent[] }> {
+export async function resolvePlayerRoll(
+  ctx: DmContext,
+  toolUseId: string,
+  input: RollInput,
+): Promise<{ result: PendingToolResult; events: PublicEvent[]; success?: boolean }> {
   try {
     const out = await resolveRollInner(ctx, input);
-    return { result: { tool_use_id: toolUseId, content: out.content }, events: out.events ?? [] };
+    return { result: { tool_use_id: toolUseId, content: out.content }, events: out.events ?? [], success: out.success };
   } catch (e) {
     if (e instanceof ToolRejection) return { result: { tool_use_id: toolUseId, content: e.message, is_error: true }, events: [] };
     throw e;
   }
 }
 
-async function resolveRollInner(ctx: DmContext, input: RollInput): Promise<ToolOutcome> {
+async function resolveRollInner(ctx: DmContext, input: RollInput): Promise<ToolOutcome & { success?: boolean }> {
   const c = await getOwnedCharacter(ctx.characterId, ctx.userId);
   const sheet = sheetFor(c);
   const mode = input.advantage ?? "none";
@@ -205,9 +211,9 @@ async function resolveRollInner(ctx: DmContext, input: RollInput): Promise<ToolO
       advantage: mode, rolls: [{ die: 20, results: r.rolls, kept: [r.natural] }], modifier: r.modifier, total: r.total, natural: r.natural, targetDc: r.dc, success: r.success,
     });
     const verdict = r.success ? "BAŞARILI" : "BAŞARISIZ";
-    return ok(`${d.label}${advLabel(mode)}: d20=${r.rolls.join("/")} → ${r.natural} ${formatModifier(r.modifier)} = ${r.total} vs KS ${r.dc} → ${verdict} (fark ${r.margin >= 0 ? "+" : ""}${r.margin}).`, [
+    return withSuccess(r.success, ok(`${d.label}${advLabel(mode)}: d20=${r.rolls.join("/")} → ${r.natural} ${formatModifier(r.modifier)} = ${r.total} vs KS ${r.dc} → ${verdict} (fark ${r.margin >= 0 ? "+" : ""}${r.margin}).`, [
       { kind: "roll", title: `${d.label}: ${r.total} — ${r.success ? "Başarılı" : "Başarısız"}`, detail: `d20 ${r.rolls.join(" / ")}${advLabel(mode)} ${formatModifier(r.modifier)} · KS ${r.dc}`, tone: r.success ? "good" : "bad" },
-    ]);
+    ]));
   }
 
   if (input.kind === "death") {

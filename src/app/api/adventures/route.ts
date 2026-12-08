@@ -4,8 +4,10 @@ import { parseBody, withUser } from "@/server/api";
 import { db } from "@/server/db";
 import { createAdventure } from "@/server/dm/session";
 import { DIFFICULTIES, TONES } from "@/server/dm/prompt";
+import { createGamebook } from "@/server/gamebook/service";
 
-const createSchema = z.object({
+const aiSchema = z.object({
+  mode: z.literal("solo").optional(),
   characterId: z.string().min(1).max(40),
   title: z.string().trim().min(2).max(80),
   premise: z.string().max(1000).optional(),
@@ -13,17 +15,26 @@ const createSchema = z.object({
   difficulty: z.enum(Object.keys(DIFFICULTIES) as [keyof typeof DIFFICULTIES, ...(keyof typeof DIFFICULTIES)[]]),
 });
 
+const gamebookSchema = z.object({
+  mode: z.literal("gamebook"),
+  characterId: z.string().min(1).max(40),
+  moduleKey: z.string().min(1).max(60),
+  title: z.string().trim().min(2).max(80).optional(),
+});
+
+const createSchema = z.union([gamebookSchema, aiSchema]);
+
 export const GET = withUser(async (_req, user) => {
   const sessions = await db.gameSession.findMany({
-    where: { ownerId: user.id, mode: "solo" },
+    where: { ownerId: user.id, mode: { in: ["solo", "gamebook"] } },
     orderBy: { lastPlayedAt: "desc" },
-    select: { id: true, title: true, status: true, tone: true, lastPlayedAt: true, character: { select: { id: true, name: true, level: true } } },
+    select: { id: true, mode: true, title: true, status: true, tone: true, lastPlayedAt: true, character: { select: { id: true, name: true, level: true } } },
   });
   return NextResponse.json({ sessions });
 });
 
 export const POST = withUser(async (req, user) => {
   const body = await parseBody(req, createSchema);
-  const session = await createAdventure(user.id, body);
+  const session = body.mode === "gamebook" ? await createGamebook(user.id, body) : await createAdventure(user.id, body);
   return NextResponse.json({ id: session.id }, { status: 201 });
 });

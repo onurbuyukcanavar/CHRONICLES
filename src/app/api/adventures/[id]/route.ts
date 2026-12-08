@@ -3,6 +3,7 @@ import { z } from "zod";
 import { notFound, parseBody, withUser } from "@/server/api";
 import { db } from "@/server/db";
 import { publicView } from "@/server/dm/state";
+import { gamebookView } from "@/server/gamebook/service";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -10,6 +11,7 @@ export const GET = withUser<Ctx>(async (_req, user, { params }) => {
   const { id } = await params;
   const view = await publicView(id, user.id);
   if (!view) throw notFound("Macera");
+  if (view.mode === "gamebook") return NextResponse.json(await gamebookView(user.id, id));
   return NextResponse.json(view);
 });
 

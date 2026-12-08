@@ -43,9 +43,9 @@ tur döngüsü sahte model ile test edilir.
 ## AI Dungeon Master (Phase 2)
 
 ```
-Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (sahiplik, AI anahtarı, kilit, bekleyen zar)
+Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (sahiplik, AI sağlayıcısı, kilit, bekleyen zar)
                                                      │
-            DmMessage (append-only geçmiş) ◄── runLoop ──► anthropicCaller (stream + finalMessage)
+            DmMessage (append-only geçmiş) ◄── runLoop ──► makeCaller: anthropicCaller | ollamaCaller (akış)
                                                      │            ▲
                     executeTool / validateRoll ◄─────┘            │ tool_result
                     (engine + Prisma, sahiplik kapsamlı) ─────────┘
@@ -73,6 +73,30 @@ Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (s
   Oyuncuya zar isteğinde KS gösterilmez; sonuç kartında gösterilir.
 - **Eşzamanlılık:** aynı oturumda tek tur çalışır (süreç içi kilit + bekleyen zar kontrolü). Çok örnekli
   dağıtımda kilit veritabanına taşınmalıdır (bkz. DECISIONS #13).
+- **Sağlayıcılar** (`src/ai/provider.ts`): `makeCaller` oturumun sabitlendiği sağlayıcıya göre
+  `anthropicCaller` ya da `ollamaCaller` döndürür; döngü, araçlar ve yürütücü sağlayıcıdan bağımsızdır.
+  Ollama biçim dönüşümü saf fonksiyonlardadır (`src/ai/ollama-format.ts`, testli). Özetleme her çağırıcıyla
+  çalışır; eşik sağlayıcıya göre değişir (DECISIONS #18).
+
+## Hazır Macera / oyun kitabı (AI'sız)
+
+```
+Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, kilit, seçim uygun mu?)
+                                             │
+     src/engine/gamebook.ts (saf: koşullar, doğrulama) ── src/content/adventures/* (özgün sahne grafikleri)
+                                             │
+     execute.ts (AI DM ile aynı yürütücü): beceri kontrolü, start_combat, saldırı, monster_attack, ödüller
+                                             │
+     StoryEvent (narration / player-action / engine) ──► gamebookView (genel görünüm + mevcut seçimler)
+```
+
+- Modül durumu (`moduleKey`, bayraklar, ziyaret edilen sahneler, kullanılmış seçimler, süren savaş) sunucuda
+  `GameSession.flags` içinde tutulur ve istemciye gönderilmez; istemci yalnızca o an seçilebilir seçimlerin
+  etiketlerini ve ipuçlarını (ör. "Gizlilik") görür. KS gizlidir, sonuç kartında gösterilir.
+- Savaşta canavarlar sunucuda otomatik oynar (ilk SRD saldırı eylemi); oyuncuya silah, saldırı/kurtarma/
+  iyileştirme büyüleri, iksir ve (sahne izin veriyorsa) kaçış sunulur. 0 CP kuralı: DECISIONS #17.
+- Her modül `validateModule` ile testte doğrulanır: kırık bağlantı, ulaşılamayan sahne, koşulsuz çıkışı
+  olmayan sahne, tekrarlanarak ödül toplanabilen seçim, geçersiz SRD canavar/eşya/beceri/durum anahtarı.
 
 ## Sunucu ve güvenlik
 

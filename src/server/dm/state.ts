@@ -112,7 +112,10 @@ function playerText(content: StoredMessage["content"]): string | null {
 export async function buildTranscript(sessionId: string): Promise<TranscriptEntry[]> {
   const [messages, events] = await Promise.all([
     db.dmMessage.findMany({ where: { gameSessionId: sessionId }, orderBy: { seq: "asc" } }),
-    db.storyEvent.findMany({ where: { gameSessionId: sessionId, visibility: "player", type: "engine" }, orderBy: { createdAt: "asc" } }),
+    db.storyEvent.findMany({
+      where: { gameSessionId: sessionId, visibility: "player", type: { in: ["engine", "narration", "player-action"] } },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    }),
   ]);
   const out: TranscriptEntry[] = [];
   for (const m of messages) {
@@ -125,7 +128,12 @@ export async function buildTranscript(sessionId: string): Promise<TranscriptEntr
       if (t) out.push({ id: m.id, type: "narration", text: t, at: m.createdAt.toISOString() });
     }
   }
-  for (const e of events) out.push({ id: e.id, type: "event", event: e.payload as unknown as PublicEvent, at: e.createdAt.toISOString() });
+  // Oyun kitabı modunda anlatım ve oyuncu seçimleri de StoryEvent olarak saklanır ({ text }).
+  for (const e of events) {
+    const at = e.createdAt.toISOString();
+    if (e.type === "engine") out.push({ id: e.id, type: "event", event: e.payload as unknown as PublicEvent, at });
+    else out.push({ id: e.id, type: e.type === "narration" ? "narration" : "player", text: (e.payload as { text?: string } | null)?.text ?? e.summary, at });
+  }
   // Aynı anda oluşan kayıtlarda: oyuncu → olay → anlatım sırası korunur (kararlı sıralama).
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -133,7 +141,7 @@ export async function buildTranscript(sessionId: string): Promise<TranscriptEntr
 export async function publicView(sessionId: string, userId: string) {
   const session = await db.gameSession.findFirst({
     where: { id: sessionId, ownerId: userId },
-    select: { id: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true },
+    select: { id: true, mode: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true },
   });
   if (!session) return null;
   const [character, combat, transcript] = await Promise.all([
@@ -170,6 +178,7 @@ export async function publicView(sessionId: string, userId: string) {
 
   return {
     id: session.id,
+    mode: session.mode,
     title: session.title,
     status: session.status,
     premise: session.premise,

@@ -1,0 +1,416 @@
+import "server-only";
+// Hazır macera (oyun kitabı) servisi — AI gerektirmez. Seçimleri, beceri kontrollerini ve savaşı sunucuda,
+// AI DM ile aynı yürütücüyle (execute.ts) çözer. İstemci yalnızca genel görünümü alır; KS ve canavar CP'si gizlidir.
+//
+// Oyun kitabı modunda 0 CP kuralı (ADR-17): kahraman 0 CP'ye düşünce ölüm kurtarması turu oynanmaz.
+// Savaşta: savaş yenilgiyle biter ve sahnenin yenilgi sonucu uygulanır (kahraman 1 CP ile uyanır).
+// Savaş dışında: kahraman bir süre sonra 1 CP ile uyanır. Ağır hasarla anında ölüm ise kalıcıdır.
+import { Prisma } from "@prisma/client";
+import { MODULE_BY_KEY } from "@/content/adventures";
+import { SKILLS, ABILITY_INFO } from "@/content/srd/core";
+import { MONSTER_BY_KEY } from "@/engine/encounter";
+import { SPELL_BY_KEY } from "@/content/srd/spells";
+import {
+  availableChoices, choiceRef, initialState, sceneById,
+  type AdventureModule, type Choice, type CombatSpec, type Effect, type GamebookSnapshot, type GamebookState, type Outcome, type Scene,
+} from "@/engine/gamebook";
+import type { PublicEvent } from "@/ai/loop";
+import type { DmToolInput, DmToolName } from "@/ai/dm-tools";
+import { ApiError, notFound } from "@/server/api";
+import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/characters";
+import { db } from "@/server/db";
+import { executeTool, resolvePlayerRoll, type DmContext } from "@/server/dm/execute";
+import { loadCombat, publicView } from "@/server/dm/state";
+
+const running = new Set<string>();
+const MAX_MONSTER_TURNS = 30;
+
+export type GamebookAction =
+  | { type: "choice"; choiceId: string }
+  | { type: "attack"; targetId: string; weapon?: string; spellKey?: string; slotLevel?: number }
+  | { type: "cast"; spellKey: string; slotLevel?: number; targetIds?: string[] }
+  | { type: "potion" }
+  | { type: "flee" };
+
+// ─────────────────────────────── yardımcılar ───────────────────────────────
+
+class Runner {
+  constructor(public ctx: DmContext, public mod: AdventureModule, public state: GamebookState, public sceneId: string) {}
+
+  async event(ev: PublicEvent) {
+    await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "engine", summary: ev.title, payload: ev as unknown as Prisma.InputJsonValue, visibility: "player" } });
+  }
+  async narrate(text: string, title?: string) {
+    await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "narration", summary: title ?? text.slice(0, 80), payload: { text, ...(title ? { title } : {}) }, visibility: "player" } });
+  }
+  async playerAction(text: string) {
+    await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "player-action", summary: text.slice(0, 80), payload: { text }, visibility: "player" } });
+  }
+  /** soft: motor reddederse (ör. yetersiz altın) akış durmaz, oyuncuya bilgi kartı gösterilir. */
+  async tool<N extends DmToolName>(name: N, input: DmToolInput<N>, soft = false) {
+    const out = await executeTool(this.ctx, name, input);
+    for (const ev of out.events ?? []) await this.event(ev);
+    if (out.isError) {
+      if (!soft) throw new ApiError(409, out.content);
+      await this.event({ kind: "info", title: "Etki uygulanamadı", detail: out.content, tone: "neutral" });
+    }
+    return out;
+  }
+
+  async applyEffects(effects: Effect[] | undefined) {
+    for (const e of effects ?? []) {
+      switch (e.type) {
+        case "item":
+          await this.tool("give_item", { item_key: e.key, quantity: e.qty ?? 1, reason: this.mod.title }, true);
+          break;
+        case "gold":
+          await this.tool("change_gold", { gp: e.amount, reason: this.mod.title }, true);
+          break;
+        case "xp":
+          await this.tool("award_xp", { amount: e.amount, reason: e.reason }, true);
+          break;
+        case "damage":
+          await this.tool("damage_player", { dice: e.dice, damage_type: e.damageType, reason: e.reason }, true);
+          break;
+        case "heal":
+          await this.tool("heal_player", { dice: e.dice, reason: e.reason }, true);
+          break;
+        case "condition":
+          await this.tool("set_condition", { target: "player", condition: e.condition, active: e.active }, true);
+          break;
+        case "rest":
+          await this.tool("rest", { kind: e.kind }, true);
+          break;
+        case "flag":
+          this.state.flags[e.flag] = e.value ?? true;
+          break;
+        case "journal": {
+          const scene = sceneById(this.mod, this.sceneId);
+          await db.journalEntry.create({
+            data: { characterId: this.ctx.characterId, gameSessionId: this.ctx.sessionId, kind: "auto", category: e.category, title: e.title, content: e.content, locationName: scene?.location ?? null },
+          });
+          await this.event({ kind: "journal", title: `Günlüğe yazıldı: ${e.title}`, tone: "neutral" });
+          break;
+        }
+      }
+    }
+  }
+
+  async enterScene(id: string) {
+    const scene = sceneById(this.mod, id);
+    if (!scene) throw new Error(`Sahne yok: ${id}`);
+    const first = !this.state.visited.includes(id);
+    this.sceneId = id;
+    await db.gameSession.update({
+      where: { id: this.ctx.sessionId },
+      data: { currentSceneId: id, inGameTime: scene.timeOfDay, scene: { title: scene.title, location: scene.location, mood: scene.mood, lighting: scene.lighting, weather: null, timeOfDay: scene.timeOfDay } },
+    });
+    await this.narrate(scene.text, scene.title);
+    if (first) {
+      this.state.visited.push(id);
+      await this.applyEffects(scene.onEnter);
+    }
+    if (scene.ending) {
+      this.state.ending = scene.ending;
+      await this.event({ kind: "info", title: `Macera sona erdi: ${scene.ending.title}`, tone: scene.ending.kind === "victory" ? "good" : scene.ending.kind === "defeat" ? "bad" : "neutral" });
+    }
+  }
+
+  /** Bir sonucu uygular: metin → etkiler → (varsa) yeni sahne. Kahraman öldüyse/bayıldıysa araya girer. */
+  async applyOutcome(o: Outcome) {
+    if (o.text) await this.narrate(o.text);
+    await this.applyEffects(o.effects);
+    if (await this.handleDown(false)) return;
+    if (o.goto && o.goto !== this.sceneId) await this.enterScene(o.goto);
+  }
+
+  /** 0 CP kontrolü (savaş dışı). true: akış durdu (ölüm). */
+  async handleDown(inCombat: boolean): Promise<boolean> {
+    const c = await getOwnedCharacter(this.ctx.characterId, this.ctx.userId);
+    if (c.deathSaveFailures >= 3) {
+      await this.narrate("Aldığın darbe ölümcül oldu. Kahramanının hikâyesi burada sona eriyor.", "Son");
+      this.state.ending = { kind: "defeat", title: "Kahraman düştü" };
+      await this.event({ kind: "info", title: "Kahramanın öldü", tone: "bad" });
+      return true;
+    }
+    if (c.currentHp === 0 && !inCombat) {
+      await reviveAtOne(c);
+      await this.narrate("Gözlerin karardı… Bir süre sonra, sızlayan bir bedenle kendine geliyorsun. Zar zor da olsa ayaktasın.");
+      await this.event({ kind: "heal", title: "1 CP ile kendine geldin", tone: "neutral" });
+    }
+    return false;
+  }
+
+  // ─────────────── savaş ───────────────
+
+  combatSpec(): CombatSpec | null {
+    const ref = this.state.combat;
+    if (!ref) return null;
+    return sceneById(this.mod, ref.sceneId)?.choices.find((c) => c.id === ref.choiceId)?.combat ?? null;
+  }
+
+  async startCombat(choice: Choice) {
+    this.state.combat = { sceneId: this.sceneId, choiceId: choice.id };
+    await this.tool("start_combat", { monsters: choice.combat!.monsters as DmToolInput<"start_combat">["monsters"] });
+    await this.afterPlayerAction(false);
+  }
+
+  /** Oyuncu eyleminden sonra: zafer/yenilgi kontrolü, sonra sıra oyuncuya gelene kadar canavarlar oynar. */
+  async afterPlayerAction(advance = true) {
+    if (await this.resolveCombatEnd()) return;
+    if (advance) await this.tool("next_turn", {});
+    for (let i = 0; i < MAX_MONSTER_TURNS; i++) {
+      const combat = await loadCombat(this.ctx.sessionId);
+      if (!combat) return;
+      const sorted = [...combat.combatants].sort((a, b) => a.initiativeOrder - b.initiativeOrder);
+      const active = sorted[combat.turnIndex];
+      if (!active || active.kind === "character") return;
+      if (!active.isDefeated) {
+        const def = MONSTER_BY_KEY[active.refId];
+        const action = def.actions.find((a) => a.attack);
+        if (action) await this.tool("monster_attack", { combatant_id: active.id, action: action.name });
+        if (await this.resolveCombatEnd()) return;
+      }
+      await this.tool("next_turn", {});
+    }
+  }
+
+  /** true: savaş bitti (zafer veya yenilgi uygulandı). */
+  async resolveCombatEnd(): Promise<boolean> {
+    const combat = await loadCombat(this.ctx.sessionId);
+    if (!combat) return true;
+    const spec = this.combatSpec();
+    const c = await getOwnedCharacter(this.ctx.characterId, this.ctx.userId);
+    if (c.deathSaveFailures >= 3) {
+      await this.tool("end_combat", { outcome: "defeat" });
+      this.state.combat = null;
+      await this.handleDown(true);
+      return true;
+    }
+    if (c.currentHp === 0) {
+      await this.tool("end_combat", { outcome: "defeat" });
+      this.state.combat = null;
+      await reviveAtOne(c);
+      if (spec?.defeat) await this.applyOutcome(spec.defeat);
+      else {
+        await this.narrate("Yere yığılıyorsun. Gözlerini açtığında düşmanların çoktan gitmiş; ama görevin yarım kaldı.", "Yenilgi");
+        this.state.ending = { kind: "defeat", title: "Yenilgi" };
+        await this.event({ kind: "info", title: "Macera sona erdi: Yenilgi", tone: "bad" });
+      }
+      return true;
+    }
+    if (combat.combatants.filter((x) => x.kind === "monster").every((x) => x.isDefeated)) {
+      await this.tool("end_combat", { outcome: "victory" });
+      this.state.combat = null;
+      if (spec) await this.applyOutcome(spec.victory);
+      return true;
+    }
+    return false;
+  }
+}
+
+async function reviveAtOne(c: FullCharacter) {
+  await db.character.update({ where: { id: c.id }, data: { currentHp: 1, deathSaveSuccesses: 0, deathSaveFailures: 0 } });
+  await db.characterCondition.deleteMany({ where: { characterId: c.id, condition: "unconscious" } });
+}
+
+function snapshotOf(c: FullCharacter, state: GamebookState): GamebookSnapshot {
+  return {
+    flags: state.flags,
+    itemKeys: new Set(c.inventory.filter((i) => i.quantity > 0 && i.item?.key).map((i) => i.item!.key!)),
+    gold: c.gp,
+    classKey: c.classes[0]?.classKey ?? null,
+    usedChoices: new Set(state.usedChoices),
+  };
+}
+
+function hintFor(choice: Choice): string | undefined {
+  if (choice.hint) return choice.hint;
+  if (choice.check?.skill) return SKILLS[choice.check.skill].tr;
+  if (choice.check?.ability) return `${ABILITY_INFO[choice.check.ability].tr}${choice.check.kind === "save" ? " kurtarması" : ""}`;
+  return undefined;
+}
+
+async function loadOwned(userId: string, sessionId: string) {
+  const session = await db.gameSession.findFirst({ where: { id: sessionId, ownerId: userId } });
+  if (!session) throw notFound("Macera");
+  if (session.mode !== "gamebook") throw new ApiError(409, "Bu bir hazır macera değil.");
+  if (!session.characterId) throw new ApiError(409, "Bu macerada karakter yok.");
+  const state = session.flags as unknown as GamebookState | null;
+  const mod = state ? MODULE_BY_KEY[state.moduleKey] : undefined;
+  if (!state || !mod || !session.currentSceneId) throw new ApiError(409, "Macera verisi bozuk.");
+  return { session, state, mod, characterId: session.characterId };
+}
+
+async function saveState(sessionId: string, r: Runner) {
+  await db.gameSession.update({
+    where: { id: sessionId },
+    data: {
+      flags: r.state as unknown as Prisma.InputJsonValue,
+      lastPlayedAt: new Date(),
+      ...(r.state.ending ? { status: "completed" } : {}),
+    },
+  });
+}
+
+// ─────────────────────────────── genel API ───────────────────────────────
+
+export async function createGamebook(userId: string, input: { characterId: string; moduleKey: string; title?: string }) {
+  const mod = MODULE_BY_KEY[input.moduleKey];
+  if (!mod) throw new ApiError(400, "Bilinmeyen macera.");
+  const character = await getOwnedCharacter(input.characterId, userId);
+  if (character.deathSaveFailures >= 3) throw new ApiError(400, "Ölü bir karakterle maceraya çıkılamaz.");
+  if (character.currentHp === 0) throw new ApiError(400, "Karakterin 0 CP'de. Önce dinlen.");
+  if (await db.combatSession.findFirst({ where: { status: "active", combatants: { some: { kind: "character", refId: character.id } } } }))
+    throw new ApiError(409, "Bu karakter başka bir maceradaki savaşın ortasında.");
+  const state = initialState(mod);
+  const session = await db.gameSession.create({
+    data: {
+      ownerId: userId, characterId: character.id, mode: "gamebook", title: input.title?.trim() || mod.title, premise: mod.summary,
+      currentSceneId: mod.start, flags: state as unknown as Prisma.InputJsonValue,
+    },
+  });
+  const r = new Runner({ userId, sessionId: session.id, characterId: character.id }, mod, state, mod.start);
+  await r.enterScene(mod.start);
+  await saveState(session.id, r);
+  await db.auditLog.create({ data: { userId, action: "gamebook.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, module: mod.key } } });
+  return session;
+}
+
+export async function gamebookAct(userId: string, sessionId: string, action: GamebookAction) {
+  const { session, state, mod, characterId } = await loadOwned(userId, sessionId);
+  if (session.status !== "active" || state.ending) throw new ApiError(409, "Bu macera tamamlanmış.");
+  if (running.has(sessionId)) throw new ApiError(409, "Önceki eylem hâlâ işleniyor.");
+  running.add(sessionId);
+  try {
+    const ctx: DmContext = { userId, sessionId, characterId };
+    const r = new Runner(ctx, mod, state, session.currentSceneId!);
+    const combat = await loadCombat(sessionId);
+
+    if (action.type === "choice") {
+      if (combat) throw new ApiError(409, "Savaş sürüyor.");
+      const scene = sceneById(mod, r.sceneId)!;
+      const c = await getOwnedCharacter(characterId, userId);
+      const choice = availableChoices(scene, snapshotOf(c, state)).find((x) => x.id === action.choiceId);
+      if (!choice) throw new ApiError(409, "Bu seçim şu anda mümkün değil.");
+      state.usedChoices.push(choiceRef(scene.id, choice.id));
+      await r.playerAction(choice.label);
+      if (choice.check) {
+        const ch = choice.check;
+        const rolled = await resolvePlayerRoll(ctx, "gamebook", { kind: ch.kind, reason: choice.label, skill: ch.skill, ability: ch.ability, dc: ch.dc });
+        if (rolled.result.is_error) throw new ApiError(409, rolled.result.content);
+        for (const ev of rolled.events) await r.event(ev);
+        await r.applyOutcome(rolled.success ? ch.success : ch.failure);
+      } else if (choice.combat) {
+        if (choice.text) await r.narrate(choice.text);
+        await r.startCombat(choice);
+      } else {
+        await r.applyOutcome(choice);
+      }
+    } else if (action.type === "potion") {
+      await drinkPotion(r, !!combat);
+      if (combat) await r.afterPlayerAction();
+    } else {
+      if (!combat) throw new ApiError(409, "Savaş yok.");
+      const sorted = [...combat.combatants].sort((a, b) => a.initiativeOrder - b.initiativeOrder);
+      if (sorted[combat.turnIndex]?.kind !== "character") throw new ApiError(409, "Sıra sende değil.");
+      if (action.type === "flee") {
+        const spec = r.combatSpec();
+        if (!spec?.flee) throw new ApiError(409, "Bu savaştan kaçılamaz.");
+        await r.playerAction("Kaçmaya çalışıyorum!");
+        await r.tool("end_combat", { outcome: "fled" });
+        state.combat = null;
+        await r.applyOutcome(spec.flee);
+      } else if (action.type === "attack") {
+        const target = combat.combatants.find((x) => x.id === action.targetId);
+        const label = action.spellKey ? SPELL_BY_KEY[action.spellKey]?.name ?? action.spellKey : action.weapon;
+        await r.playerAction(`${label} ile ${target?.name ?? "hedefe"} saldırıyorum.`);
+        const rolled = await resolvePlayerRoll(ctx, "gamebook", {
+          kind: "attack", reason: "Saldırı", target_id: action.targetId, weapon: action.weapon, spell_key: action.spellKey, slot_level: action.slotLevel,
+        });
+        if (rolled.result.is_error) throw new ApiError(409, rolled.result.content);
+        for (const ev of rolled.events) await r.event(ev);
+        await r.afterPlayerAction();
+      } else if (action.type === "cast") {
+        const def = SPELL_BY_KEY[action.spellKey];
+        await r.playerAction(`${def?.name ?? action.spellKey} büyüsünü yapıyorum.`);
+        await r.tool("cast_spell", { spell_key: action.spellKey, slot_level: action.slotLevel, target_ids: action.targetIds });
+        await r.afterPlayerAction();
+      }
+    }
+    await saveState(sessionId, r);
+  } finally {
+    running.delete(sessionId);
+  }
+}
+
+async function drinkPotion(r: Runner, inCombat: boolean) {
+  const c = await getOwnedCharacter(r.ctx.characterId, r.ctx.userId);
+  if (inCombat) {
+    const combat = await loadCombat(r.ctx.sessionId);
+    const sorted = [...(combat?.combatants ?? [])].sort((a, b) => a.initiativeOrder - b.initiativeOrder);
+    if (combat && sorted[combat.turnIndex]?.kind !== "character") throw new ApiError(409, "Sıra sende değil.");
+  }
+  const potion = c.inventory.find((i) => i.item?.key === "potion-of-healing" && i.quantity > 0);
+  if (!potion) throw new ApiError(409, "İyileştirme iksirin yok.");
+  if (c.currentHp >= c.maxHp) throw new ApiError(409, "Zaten tam sağlıktasın.");
+  if (potion.quantity > 1) await db.characterItem.update({ where: { id: potion.id }, data: { quantity: potion.quantity - 1 } });
+  else await db.characterItem.delete({ where: { id: potion.id } });
+  await r.playerAction("Bir iyileştirme iksiri içiyorum.");
+  await r.tool("heal_player", { dice: "2d4+2", reason: "İyileştirme İksiri" });
+}
+
+// ─────────────────────────────── görünüm ───────────────────────────────
+
+export async function gamebookView(userId: string, sessionId: string) {
+  const base = await publicView(sessionId, userId);
+  if (!base || base.mode !== "gamebook") return null;
+  const { session, state, mod, characterId } = await loadOwned(userId, sessionId);
+  const c = await getOwnedCharacter(characterId, userId);
+  const scene = sceneById(mod, session.currentSceneId!) as Scene;
+  const combat = await loadCombat(sessionId);
+  const ended = !!state.ending || session.status !== "active";
+
+  const choices = combat || ended
+    ? []
+    : availableChoices(scene, snapshotOf(c, state)).map((ch) => ({ id: ch.id, label: ch.label, hint: hintFor(ch), kind: ch.check ? "check" : ch.combat ? "combat" : "plain" }));
+
+  let combatActions = null;
+  if (combat) {
+    const sorted = [...combat.combatants].sort((a, b) => a.initiativeOrder - b.initiativeOrder);
+    const sheet = sheetFor(c);
+    const castable = c.spells
+      .filter((s) => s.spell.level === 0 || s.prepared || s.alwaysPrepared)
+      .map((s) => (s.spell.key ? SPELL_BY_KEY[s.spell.key] : undefined))
+      .filter((d): d is NonNullable<typeof d> => !!d?.mechanics && !!(d.mechanics.attack || d.mechanics.save || d.mechanics.heal));
+    const freeSlots = c.spellSlots.filter((s) => s.used < s.max).map((s) => s.slotLevel);
+    combatActions = {
+      yourTurn: sorted[combat.turnIndex]?.kind === "character",
+      canFlee: !!(state.combat && sceneById(mod, state.combat.sceneId)?.choices.find((x) => x.id === state.combat!.choiceId)?.combat?.flee),
+      targets: combat.combatants.filter((x) => x.kind === "monster" && !x.isDefeated).map((x) => ({ id: x.id, name: x.name })),
+      weapons: sheet.attacks.map((a) => ({ name: a.name, attackBonus: a.attackBonus, damage: `${a.damage} ${a.damageType}` })),
+      spells: castable
+        .map((d) => ({
+          key: d.key, name: d.name, level: d.level,
+          mode: d.mechanics!.attack ? ("attack" as const) : d.mechanics!.save ? ("save" as const) : ("heal" as const),
+          slotLevels: d.level === 0 ? [] : [...new Set(freeSlots.filter((l) => l >= d.level))].sort((a, b) => a - b),
+        }))
+        .filter((s) => s.level === 0 || s.slotLevels.length),
+    };
+  }
+  const potions = c.inventory.filter((i) => i.item?.key === "potion-of-healing").reduce((n, i) => n + i.quantity, 0);
+
+  return {
+    ...base,
+    gamebook: {
+      module: { key: mod.key, title: mod.title },
+      sceneId: scene.id,
+      choices,
+      combatActions,
+      potions,
+      ending: state.ending ?? null,
+    },
+  };
+}
+
+export type GamebookView = NonNullable<Awaited<ReturnType<typeof gamebookView>>>;

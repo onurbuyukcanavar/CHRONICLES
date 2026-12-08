@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, KeyRound, Swords } from "lucide-react";
+import { BookOpen, Sparkles, Swords } from "lucide-react";
 import { Badge, ButtonLink, EmptyState, Panel, PanelTitle, PageHeader } from "@/components/ui";
 import { NewAdventureForm } from "@/components/adventure/NewAdventureForm";
 import { requireUser } from "@/server/auth";
@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import { aiStatus } from "@/ai/registry";
 import { CLASSES } from "@/content/srd/classes";
 import { TONES } from "@/server/dm/prompt";
+import { ADVENTURE_MODULES } from "@/content/adventures";
 
 export const metadata = { title: "Solo Macera" };
 
@@ -18,9 +19,9 @@ export default async function AdventurePage() {
     aiStatus(user.id),
     db.character.findMany({ where: { ownerId: user.id }, include: { classes: true }, orderBy: { updatedAt: "desc" } }),
     db.gameSession.findMany({
-      where: { ownerId: user.id, mode: "solo" },
+      where: { ownerId: user.id, mode: { in: ["solo", "gamebook"] } },
       orderBy: { lastPlayedAt: "desc" },
-      select: { id: true, title: true, status: true, tone: true, lastPlayedAt: true, pendingRoll: true, character: { select: { name: true, level: true } }, _count: { select: { dmMessages: true } } },
+      select: { id: true, mode: true, title: true, status: true, tone: true, lastPlayedAt: true, pendingRoll: true, character: { select: { name: true, level: true } }, _count: { select: { dmMessages: true, events: true } } },
     }),
   ]);
   const aiReady = ai.configured && ai.supported;
@@ -28,19 +29,7 @@ export default async function AdventurePage() {
 
   return (
     <>
-      <PageHeader eyebrow="Solo Adventurer" title="Solo Macera" subtitle="Yapay zekâ Dungeon Master anlatır; zarları, hasarı ve ödülleri oyun motoru belirler." />
-
-      {!aiReady && (
-        <Panel className="mb-6 flex flex-col gap-3 border-ember/40 p-5 sm:flex-row sm:items-center">
-          <KeyRound className="shrink-0 text-ember" />
-          <div className="flex-1 text-sm text-text-muted">
-            {ai.configured
-              ? <>Seçili sağlayıcı ({ai.providerLabel}) için AI DM bağdaştırıcısı henüz yok. Solo Macera şimdilik <strong className="text-parchment">Anthropic Claude</strong> ile çalışır.</>
-              : <>AI DM için bir API anahtarı gerekli. Anahtar sunucuda şifreli saklanır ve tarayıcıya hiç gönderilmez. Karakterler, zarlar ve kurallar AI olmadan da çalışır.</>}
-          </div>
-          <ButtonLink href="/settings" variant="secondary">Ayarlar</ButtonLink>
-        </Panel>
-      )}
+      <PageHeader eyebrow="Solo Adventurer" title="Solo Macera" subtitle="Hazır maceraları AI olmadan oyna ya da bir AI Dungeon Master ile serbest maceraya çık. Zarları, hasarı ve ödülleri her zaman oyun motoru belirler." />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <Panel ornate className="p-5">
@@ -56,8 +45,8 @@ export default async function AdventurePage() {
                       <p className="font-display text-parchment">{s.title}</p>
                       {s.status === "completed" ? <Badge>Tamamlandı</Badge> : s.pendingRoll ? <Badge tone="ember">Zar bekliyor</Badge> : <Badge tone="emerald">Sürüyor</Badge>}
                     </div>
-                    <p className="mt-1 text-xs text-text-muted">{s.character?.name ?? "Karakter silinmiş"}{s.character ? ` · Sv. ${s.character.level}` : ""} · {TONE_SHORT[s.tone ?? ""] ?? "—"}</p>
-                    <p className="mt-2 text-[11px] text-text-faint">Son oynanış: {s.lastPlayedAt.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })} · {s._count.dmMessages} kayıt</p>
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">{s.mode === "gamebook" ? <Badge><BookOpen size={10} /> Hazır</Badge> : <Badge tone="arcane"><Sparkles size={10} /> AI DM</Badge>}{s.character?.name ?? "Karakter silinmiş"}{s.character ? ` · Sv. ${s.character.level}` : ""}{s.mode === "solo" ? ` · ${TONE_SHORT[s.tone ?? ""] ?? "—"}` : ""}</p>
+                    <p className="mt-2 text-[11px] text-text-faint">Son oynanış: {s.lastPlayedAt.toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" })} · {s._count.dmMessages + s._count.events} kayıt</p>
                   </Link>
                 </li>
               ))}
@@ -74,7 +63,9 @@ export default async function AdventurePage() {
             </div>
           ) : (
             <NewAdventureForm
-              disabled={!aiReady}
+              aiReady={aiReady}
+              aiLabel={ai.configured ? ai.providerLabel : null}
+              modules={ADVENTURE_MODULES.map((m) => ({ key: m.key, title: m.title, summary: m.summary, levels: `${m.levelRange[0]}–${m.levelRange[1]}`, minutes: m.estimatedMinutes }))}
               characters={living.map((c) => ({ id: c.id, label: `${c.name} — Sv. ${c.level} ${CLASSES[c.classes[0]?.classKey ?? ""]?.name ?? ""}` }))}
               tones={Object.entries(TONES).map(([value, label]) => ({ value, label }))}
             />

@@ -78,3 +78,28 @@ Zincirin tamamı reddederse tur araç çalıştırmadan kapanır ve oyuncuya eyl
 `dmStateText` (DM'e) canavar CP'si, gizli hafıza ve tam sayılarla; `publicView` (oyuncuya) yalnızca
 anlatım, olay kartları ve sağlık kademeleriyle üretilir. İki görünüm aynı veriden ayrı fonksiyonlarla
 türetildiği için gizli alanın yanlışlıkla istemciye sızması tek bir yerde denetlenebilir.
+
+### 16. Hibrit macera modeli: AI'sız Hazır Macera + isteğe bağlı AI anlatıcı
+Uygulama hiçbir zaman "anahtar gerekli" duvarında takılmamalı. Bu yüzden iki mod var:
+**Hazır Macera** (oyun kitabı) önceden yazılmış özgün bir sahne grafiğidir; seçimler, beceri kontrolleri,
+savaş ve günlük, AI DM'in kullandığı aynı sunucu yürütücüsüyle (`execute.ts`) çözülür, yani kurallar iki
+modda da birebir aynıdır. **Serbest Macera** bir AI anlatıcı gerektirir: Claude (API anahtarı) veya
+anahtar gerektirmeyen yerel model (Ollama). İçerik TypeScript verisi olarak tutulur
+(`src/content/adventures`); `validateModule` her modül için kırık bağlantı, ulaşılamayan sahne, kilitlenen
+sahne ve geçersiz SRD anahtarlarını testte yakalar. Seçim/sonuç bayrakları ve KS'ler istemciye gönderilmez.
+
+### 17. Hazır Macera'da 0 CP kuralı
+Oyun kitabında ölüm kurtarması turu oynatılmaz: kahraman 0 CP'ye düşerse savaş yenilgiyle biter, sahnenin
+yenilgi sonucu uygulanır ve kahraman 1 CP ile uyanır (savaş dışında da 1 CP ile kendine gelir). Ağır hasarla
+anında ölüm (SRD) kalıcıdır. Gerekçe: önceden yazılmış bir hikâyede "bilinçsiz yatarken canavarların sırası"
+anlatılamaz; yenilgi dalları hikâyeyi sürdürür. Serbest Macera'da SRD ölüm kurtarmaları aynen geçerlidir.
+Ayrıca anında ölüm artık kalıcı olarak saklanır (`deathSaveFailures = 3`).
+
+### 18. Yerel model (Ollama) bağdaştırıcısı
+Ollama'nın yerel `/api/chat` uç noktası akışlı NDJSON ve fonksiyon araçlarıyla çağrılır; saklanan geçmiş
+(Anthropic içerik blokları) her istekte OpenAI benzeri mesajlara çevrilir (düşünme atılır, `tool_use` →
+`tool_calls`, `tool_result` → `role: "tool"`). Araç kimliklerini sunucu üretir. Sunucu adresi yalnızca
+`OLLAMA_BASE_URL` ortam değişkeninden gelir; kullanıcı adres giremez (SSRF önlemi). Model Ayarlar'da
+sunucunun gerçekten yüklü modelleri arasından seçilir. Küçük bağlam pencereleri için sıkıştırma eşiği
+~40 bin karakterdir. Her AI oturumu başladığı sağlayıcıya sabitlenir (`GameSession.aiProvider`); kullanıcı
+sonradan Ayarlar'ı değiştirse de eski geçmiş başka bir sağlayıcıya gönderilmez.

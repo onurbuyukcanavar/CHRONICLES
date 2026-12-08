@@ -10,7 +10,7 @@ export default async function SettingsPage() {
   const user = await requireUser();
   const settings = await db.userSettings.upsert({ where: { userId: user.id }, update: {}, create: { userId: user.id } });
   const status = await aiStatus(user.id);
-  const providers = Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, models: p.models, supported: p.supported }));
+  const providers = Object.entries(PROVIDERS).map(([id, p]) => ({ id, label: p.label, models: p.models, supported: p.supported, local: !!p.local }));
   return (
     <>
       <PageHeader eyebrow="Settings" title="Ayarlar" subtitle="Yapay zekâ sağlayıcısı, anlatım tercihleri ve ses seviyeleri." />

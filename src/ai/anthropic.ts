@@ -6,16 +6,13 @@ import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
 import type { DmToolDef } from "./dm-tools";
 import type { ContentBlock, ModelTurn, StoredMessage } from "./loop";
+import { AiProviderError } from "./provider-error";
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_TOKENS = 32000;
 
-export class AiProviderError extends Error {
-  constructor(message: string, public status?: number) {
-    super(message);
-  }
-}
+export { AiProviderError };
 
 function toolParams(tools: DmToolDef[]): Anthropic.Beta.BetaTool[] {
   return tools.map((t) => ({
@@ -71,17 +68,4 @@ function toProviderError(err: InstanceType<typeof Anthropic.APIError>): AiProvid
   }
   console.error("[anthropic]", err.status, err.message);
   return new AiProviderError("AI sağlayıcısı şu anda yanıt vermiyor. Lütfen tekrar dene.", err.status);
-}
-
-/** Basit sıkıştırma: tüm dönemin özetini tek çağrıda üretir (araç çağırmadan). */
-export async function anthropicSummarize(opts: { apiKey: string; model: string; system: string; tools: DmToolDef[]; history: StoredMessage[]; instruction: string }) {
-  const call = anthropicCaller(opts);
-  const messages: StoredMessage[] = [...opts.history, { role: "user", content: opts.instruction }];
-  const turn = await call(messages, () => {});
-  if (turn.stopReason === "refusal") throw new AiProviderError("Özet üretilemedi.");
-  return turn.content
-    .filter((b) => b.type === "text")
-    .map((b) => b.text as string)
-    .join("")
-    .trim();
 }

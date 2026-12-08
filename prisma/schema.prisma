@@ -57,7 +57,7 @@ model Session {
 model UserSettings {
   id             String   @id @default(cuid())
   userId         String   @unique
-  aiProvider     String   @default("none") // none | anthropic | openai
+  aiProvider     String   @default("none") // none | anthropic | ollama | openai
   aiModel        String?
   narrationStyle String   @default("balanced") // concise | balanced | rich
   showEnglishTerms Boolean @default(true)
@@ -858,7 +858,7 @@ model GameSession {
   characterId    String?
   campaignId     String?
   worldId        String?
-  mode           String   @default("solo") // solo | dm-led
+  mode           String   @default("solo") // solo (AI DM) | gamebook (hazır macera, AI'sız) | dm-led
   title          String
   status         String   @default("active") // active | paused | completed
   currentSceneId String?
@@ -873,6 +873,7 @@ model GameSession {
   scene          Json? // { title, location, mood, lighting, weather, timeOfDay } — oyuncuya görünür atmosfer
   // AI DM durumu (yalnızca sunucu): oturum başında dondurulan sistem istemi ve model.
   systemPrompt   String?
+  aiProvider     String? // anthropic | ollama — oturuma sabitlenir
   aiModel        String?
   epoch          Int      @default(0) // sıkıştırma dönemi: yalnızca güncel dönemin mesajları gönderilir
   pendingRoll    Json? // DM'in oyuncudan istediği, henüz atılmamış zar (tool_use bekliyor)
