@@ -1,0 +1,194 @@
+@import "tailwindcss";
+
+/* ───────────── CHRONICLES TASARIM SİSTEMİ ─────────────
+   Koyu kahve zemin, eskitilmiş altın, koyu bordo, parşömen.
+   Tüm renkler token olarak tanımlanır; bileşenler yalnızca token kullanır. */
+
+@theme {
+  --color-ink: #0d0a08;
+  --color-night: #131010;
+  --color-surface: #1a1512;
+  --color-surface-2: #231c17;
+  --color-surface-3: #2d241d;
+  --color-line: #3b2f25;
+  --color-line-strong: #5a4734;
+
+  --color-gold: #c9a45c;
+  --color-gold-bright: #e6c47e;
+  --color-gold-dim: #8a6f3e;
+  --color-bordo: #6b1d29;
+  --color-bordo-bright: #9a2b3b;
+  --color-parchment: #ebdfc4;
+  --color-parchment-dim: #cdbd9b;
+
+  --color-text: #ece3d2;
+  --color-text-muted: #a8998a;
+  --color-text-faint: #75685b;
+
+  --color-ember: #d9772b;
+  --color-emerald: #5a9a76;
+  --color-arcane: #7f8fe0;
+  --color-danger: #d0544f;
+
+  --font-display: var(--font-cinzel), "Cinzel", Georgia, serif;
+  --font-prose: var(--font-cormorant), "Cormorant Garamond", Georgia, serif;
+  --font-sans: var(--font-inter), "Inter", system-ui, sans-serif;
+
+  --radius-card: 10px;
+  --shadow-panel: 0 1px 0 rgba(230, 196, 126, 0.06) inset, 0 12px 30px -12px rgba(0, 0, 0, 0.7);
+
+  --animate-fade-in: fade-in 0.4s ease-out both;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-flicker: flicker 4s ease-in-out infinite;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes flicker {
+  0%, 100% { opacity: 0.85; }
+  45% { opacity: 1; }
+  55% { opacity: 0.75; }
+}
+@keyframes dice-tumble {
+  0% { transform: rotate(0deg) scale(0.6); opacity: 0; }
+  60% { transform: rotate(380deg) scale(1.08); opacity: 1; }
+  100% { transform: rotate(360deg) scale(1); }
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-ink);
+}
+
+body {
+  background-color: var(--color-ink);
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(154, 43, 59, 0.16), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 100% 100%, rgba(201, 164, 92, 0.06), transparent 60%);
+  background-attachment: fixed;
+  color: var(--color-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+::selection {
+  background: rgba(201, 164, 92, 0.35);
+  color: var(--color-parchment);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Kullanıcı tercihleri (Ayarlar → Arayüz) */
+[data-reduce-motion="true"] *, [data-reduce-motion="true"] *::before, [data-reduce-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+[data-english-terms="false"] .term-en { display: none !important; }
+
+/* Yazdırma / PDF: karakter kâğıdı mürekkep dostu siyah-beyaz */
+@media print {
+  @page { margin: 12mm; }
+  html, body { background: #fff !important; color: #111 !important; }
+  body * { color: #111 !important; text-shadow: none !important; box-shadow: none !important; }
+  .panel, .panel-ornate, .parchment { background: #fff !important; border: 1px solid #999 !important; break-inside: avoid; }
+  .panel::before, .panel::after, .panel-ornate::before, .panel-ornate::after { display: none !important; }
+  .text-gilded { background: none !important; -webkit-text-fill-color: #111 !important; }
+  [role="tablist"], [role="status"], button[aria-label="Menüyü aç"] { display: none !important; }
+  /* Sekmeler yazdırmada tek tek görünür olsun diye tüm sekme panelleri açılır */
+  [role="tabpanel"][hidden] { display: block !important; }
+  .animate-rise, .animate-fade-in { animation: none !important; }
+}
+
+@layer components {
+  .font-display { font-family: var(--font-display); letter-spacing: 0.04em; }
+  .font-prose { font-family: var(--font-prose); }
+
+  /* Süslü panel: ince altın çerçeve + köşe süsleri */
+  .panel {
+    position: relative;
+    background: linear-gradient(180deg, var(--color-surface-2), var(--color-surface));
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+    box-shadow: var(--shadow-panel);
+  }
+  .panel-ornate::before,
+  .panel-ornate::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--color-gold-dim);
+    pointer-events: none;
+  }
+  .panel-ornate::before { top: 6px; left: 6px; border-top: 1px solid; border-left: 1px solid; }
+  .panel-ornate::after { bottom: 6px; right: 6px; border-bottom: 1px solid; border-right: 1px solid; }
+
+  .parchment {
+    background:
+      radial-gradient(ellipse at 20% 10%, rgba(255, 255, 255, 0.35), transparent 50%),
+      radial-gradient(ellipse at 80% 90%, rgba(120, 90, 40, 0.18), transparent 55%),
+      linear-gradient(180deg, #efe3c8, #e2d2ad);
+    color: #2b2016;
+    border: 1px solid #b89c68;
+    border-radius: 6px;
+    box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.8), inset 0 0 40px rgba(120, 85, 40, 0.18);
+  }
+
+  .divider-ornament {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    color: var(--color-gold-dim);
+  }
+  .divider-ornament::before,
+  .divider-ornament::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--color-line-strong), transparent);
+  }
+
+  .text-gilded {
+    background: linear-gradient(180deg, var(--color-gold-bright), var(--color-gold) 55%, var(--color-gold-dim));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .field {
+    width: 100%;
+    background: var(--color-night);
+    border: 1px solid var(--color-line);
+    border-radius: 8px;
+    padding: 0.55rem 0.75rem;
+    color: var(--color-text);
+    font-size: 0.95rem;
+    transition: border-color 0.15s, box-shadow 0.15s;
+  }
+  .field::placeholder { color: var(--color-text-faint); }
+  .field:focus { outline: none; border-color: var(--color-gold-dim); box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.15); }
+  .field:disabled { opacity: 0.5; }
+}
