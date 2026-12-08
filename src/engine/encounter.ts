@@ -1,0 +1,135 @@
+// Karşılaşma / savaş motoru — saf fonksiyonlar. AI DM araçları bu fonksiyonları çağırır;
+// AI hiçbir sayıyı kendisi belirlemez: canavar istatistikleri SRD verisinden, zarlar sunucu RNG'sinden gelir.
+import { MONSTERS, type MonsterDef } from "@/content/srd/monsters";
+import { abilityModifier } from "./rules";
+import { orderInitiative, resolveAttack, type AttackResolution } from "./checks";
+import { rollD20, type AdvantageMode, type Rng } from "./dice";
+import { modifyDamage } from "./health";
+
+export const MONSTER_BY_KEY: Record<string, MonsterDef> = Object.fromEntries(MONSTERS.map((m) => [m.key, m]));
+
+export interface CombatantState {
+  id: string;
+  kind: "character" | "monster";
+  refId: string;
+  name: string;
+  side: "party" | "enemy";
+  initiative: number;
+  initiativeOrder: number;
+  hp: number;
+  maxHp: number;
+  ac: number;
+  conditions: string[];
+  isDefeated: boolean;
+}
+
+export class EncounterError extends Error {}
+
+export const MAX_MONSTERS_PER_ENCOUNTER = 12;
+
+/** Canavar listesini doğrular ve numaralı isimlerle (Kurt 1, Kurt 2) örnekler. SRD dışı anahtar reddedilir. */
+export function instantiateMonsters(spec: { key: string; count: number }[]): { key: string; name: string; def: MonsterDef }[] {
+  const total = spec.reduce((s, m) => s + m.count, 0);
+  if (total < 1) throw new EncounterError("Karşılaşmada en az bir canavar olmalı");
+  if (total > MAX_MONSTERS_PER_ENCOUNTER) throw new EncounterError(`Bir karşılaşmada en fazla ${MAX_MONSTERS_PER_ENCOUNTER} canavar olabilir`);
+  const out: { key: string; name: string; def: MonsterDef }[] = [];
+  for (const m of spec) {
+    const def = MONSTER_BY_KEY[m.key];
+    if (!def) throw new EncounterError(`Bilinmeyen canavar: ${m.key}. Kullanılabilir: ${Object.keys(MONSTER_BY_KEY).join(", ")}`);
+    if (!Number.isInteger(m.count) || m.count < 1) throw new EncounterError("Canavar sayısı pozitif tam sayı olmalı");
+    for (let i = 1; i <= m.count; i++) out.push({ key: def.key, name: m.count > 1 ? `${def.name} ${i}` : def.name, def });
+  }
+  return out;
+}
+
+/** İnisiyatif atar ve sıralar. Oyuncu da dahil herkes sunucu RNG'siyle atar. */
+export function rollInitiativeOrder<T extends { id: string; dexMod: number; mode?: AdvantageMode }>(
+  list: T[],
+  rng: Rng,
+): (T & { initiative: number; natural: number; initiativeOrder: number })[] {
+  const rolled = list.map((c) => {
+    const r = rollD20(c.dexMod, c.mode ?? "none", rng);
+    return { ...c, initiative: r.total, natural: r.natural, modifier: c.dexMod };
+  });
+  return orderInitiative(rolled).map((c, i) => ({ ...c, initiativeOrder: i }));
+}
+
+export function monsterDexMod(def: MonsterDef) {
+  return abilityModifier(def.dex);
+}
+
+/** Sıradaki ayakta kalan savaşçıya geçer; tur sonunda round artar. */
+export function advanceTurn(combatants: Pick<CombatantState, "id" | "initiativeOrder" | "isDefeated">[], turnIndex: number, round: number) {
+  const order = [...combatants].sort((a, b) => a.initiativeOrder - b.initiativeOrder);
+  if (!order.some((c) => !c.isDefeated)) throw new EncounterError("Ayakta savaşçı kalmadı");
+  let idx = turnIndex;
+  let r = round;
+  for (let step = 0; step < order.length; step++) {
+    idx += 1;
+    if (idx >= order.length) {
+      idx = 0;
+      r += 1;
+    }
+    if (!order[idx].isDefeated) return { turnIndex: idx, round: r, activeId: order[idx].id };
+  }
+  throw new EncounterError("Sıra ilerletilemedi");
+}
+
+export function activeCombatant<T extends { initiativeOrder: number }>(combatants: T[], turnIndex: number): T | undefined {
+  return [...combatants].sort((a, b) => a.initiativeOrder - b.initiativeOrder)[turnIndex];
+}
+
+/** Canavarın SRD eylemiyle saldırısı. Eylem adı canavarın stat bloğunda yoksa reddedilir. */
+export function resolveMonsterAttack(
+  def: MonsterDef,
+  actionName: string,
+  target: { ac: number; resistances?: string[]; immunities?: string[]; vulnerabilities?: string[] },
+  mode: AdvantageMode,
+  rng: Rng,
+): { action: string; damageType: string; attack: AttackResolution; damage: number; modifiedBy: string | null } {
+  const action = def.actions.find((a) => a.attack && a.name.toLocaleLowerCase("tr") === actionName.toLocaleLowerCase("tr"));
+  if (!action?.attack) {
+    const names = def.actions.filter((a) => a.attack).map((a) => a.name);
+    throw new EncounterError(`${def.name} için saldırı eylemi bulunamadı: "${actionName}". Geçerli: ${names.join(", ")}`);
+  }
+  const attack = resolveAttack({ attackBonus: action.attack.bonus, targetAc: target.ac, damage: action.attack.damage, mode }, rng);
+  if (!attack.hit) return { action: action.name, damageType: action.attack.damageType, attack, damage: 0, modifiedBy: null };
+  const mod = modifyDamage(attack.damage, action.attack.damageType, target);
+  return { action: action.name, damageType: action.attack.damageType, attack, damage: mod.amount, modifiedBy: mod.modifiedBy };
+}
+
+/** Canavara hasar: direnç/bağışıklık/zafiyet SRD verisinden. 0 CP = yenildi. */
+export function damageMonster(def: MonsterDef, hp: number, amount: number, damageType?: string) {
+  const mod = damageType
+    ? modifyDamage(amount, damageType, { immunities: def.immunities, vulnerabilities: def.vulnerabilities })
+    : { amount, modifiedBy: null };
+  const next = Math.max(0, hp - mod.amount);
+  return { hp: next, applied: hp - next, modifiedBy: mod.modifiedBy, defeated: next === 0 };
+}
+
+export function monsterSaveModifier(def: MonsterDef, ability: "str" | "dex" | "con" | "int" | "wis" | "cha") {
+  return abilityModifier(def[ability]);
+}
+
+/** Oyuncuya gösterilen sağlık kademesi — gizli CP değeri istemciye gitmez. */
+export function healthBucket(hp: number, maxHp: number): "unhurt" | "wounded" | "bloodied" | "critical" | "down" {
+  if (hp <= 0) return "down";
+  if (hp >= maxHp) return "unhurt";
+  const r = hp / maxHp;
+  if (r > 0.5) return "wounded";
+  if (r > 0.25) return "bloodied";
+  return "critical";
+}
+
+export const HEALTH_BUCKET_LABELS: Record<ReturnType<typeof healthBucket>, string> = {
+  unhurt: "Sağlam",
+  wounded: "Yaralı",
+  bloodied: "Kanlar içinde",
+  critical: "Ölümün eşiğinde",
+  down: "Yere serildi",
+};
+
+/** Zafer XP'si: yenilen canavarların SRD XP toplamı (solo oyunda tek karaktere). */
+export function encounterXp(defeated: { refId: string }[]) {
+  return defeated.reduce((s, c) => s + (MONSTER_BY_KEY[c.refId]?.xp ?? 0), 0);
+}

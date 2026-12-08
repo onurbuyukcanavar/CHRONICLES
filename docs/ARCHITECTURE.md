@@ -7,7 +7,9 @@ src/
   content/srd/     Statik SRD 5.2 verisi (TypeScript, tip güvenli). Tek doğruluk kaynağı.
   engine/          Saf, deterministik kural motoru. I/O yok, Prisma yok, React yok.
   server/          Sunucuya özel: Prisma, oturum/kimlik, kripto, sahiplik kontrolleri, denetim kaydı.
-  ai/              LLM sağlayıcı arayüzü ve kayıt defteri (yalnızca sunucuda).
+  ai/              AI DM: sabit araç seti (dm-tools), sağlayıcıdan bağımsız tur döngüsü (loop),
+                   Anthropic bağdaştırıcısı ve sağlayıcı kayıt defteri.
+  server/dm/       AI DM sunucu servisleri: araç yürütücüsü, sistem istemi, durum/oyuncu görünümü, oturum.
   app/             Next.js App Router: sayfalar (RSC) ve API route'ları.
   components/      İstemci bileşenleri (sihirbaz, karakter kâğıdı, zar masası, UI kiti).
   lib/             Paylaşılan zod şemaları ve navigasyon.
@@ -33,8 +35,44 @@ bu yüzden hem sunucuda (yetkili hesap) hem istemcide (anlık önizleme) aynı k
 | `checks.ts` | Yetenek kontrolü, saldırı, hasarlı kurtarma, inisiyatif sıralaması. |
 | `progression.ts` | Seviye atlama planı (CP, alt sınıf, YPA, yeni özellikler, yuvalar, seçimler). |
 | `spellcasting.ts` | Yuva tabloları (tam/yarım/anlaşma), harcama/yenileme, büyü zarı ölçekleme. |
+| `encounter.ts` | SRD canavar örnekleme, inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si. |
 
-Testler `src/engine/__tests__` altında; `sequenceRng` ile zar sonuçları sabitlenir.
+Testler `src/engine/__tests__` ve `src/ai/__tests__` altında; `sequenceRng` ile zar sonuçları sabitlenir,
+tur döngüsü sahte model ile test edilir.
+
+## AI Dungeon Master (Phase 2)
+
+```
+Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (sahiplik, AI anahtarı, kilit, bekleyen zar)
+                                                     │
+            DmMessage (append-only geçmiş) ◄── runLoop ──► anthropicCaller (stream + finalMessage)
+                                                     │            ▲
+                    executeTool / validateRoll ◄─────┘            │ tool_result
+                    (engine + Prisma, sahiplik kapsamlı) ─────────┘
+                                                     │
+            NDJSON akışı ──► istemci: text parçaları, motor olay kartları, son genel görünüm
+```
+
+- **Sabit araç seti** (`src/ai/dm-tools.ts`): 15 araç; JSON şeması `strict: true` + `eager_input_streaming`,
+  girdi her zaman Zod ile yeniden doğrulanır. Sayısal sınırlar (KS 1–30, altın ±1000, XP üst sınırı seviyeye göre,
+  SRD canavar/eşya anahtarları) motor tarafında uygulanır.
+- **Tur döngüsü** (`src/ai/loop.ts`) sağlayıcı ve veritabanından bağımsızdır; `stop_reason` kuralları:
+  `refusal` → araçlar çalışmaz; `max_tokens` + `tool_use` → tur iptal; `pause_turn` → yeniden gönder.
+  Geçmiş her zaman bir asistan mesajıyla biter (hata durumunda yer tutucu not yazılır) ki rol sırası bozulmasın.
+- **Zar duraklatması:** `request_roll` önce doğrulanır, `GameSession.pendingRoll`'a yazılır ve döngü durur.
+  `POST /api/adventures/:id/roll` zarı sunucu RNG'siyle çözer, aynı asistan mesajındaki tüm araç sonuçlarını
+  sırasıyla tek kullanıcı mesajında gönderir ve anlatımı sürdürür.
+- **Önbellek ve düşünme bağlama:** sistem istemi ve araç dizisi oturum başında dondurulur (`GameSession.systemPrompt`,
+  `aiModel`); modelin içerik blokları (düşünme dahil) `DmMessage.content`'te birebir saklanır ve aynen geri gönderilir.
+  Değişen durum sistem istemine değil, her oyuncu mesajından sonra eklenen `role: "system"` mesajına yazılır.
+- **Sıkıştırma:** dönem geçmişi ~240 bin karakteri aşınca model tüm dönemi özetler (`MemoryRecord kind=summary`),
+  `epoch` artar ve yeni dönem yalnızca özet + yeni eylemle başlar (eski mesajlar silinmez, sadece gönderilmez).
+- **Görünürlük:** oyuncu görünümü (`publicView`) yalnızca asistanın `text` bloklarını, oyuncu mesajlarını ve
+  motorun ürettiği `PublicEvent` kartlarını içerir. Düşünme blokları, araç girdileri/sonuçları, sistem istemi,
+  `secret` hafıza kayıtları ve canavarların sayısal CP'si istemciye gönderilmez (CP yerine sağlık kademesi).
+  Oyuncuya zar isteğinde KS gösterilmez; sonuç kartında gösterilir.
+- **Eşzamanlılık:** aynı oturumda tek tur çalışır (süreç içi kilit + bekleyen zar kontrolü). Çok örnekli
+  dağıtımda kilit veritabanına taşınmalıdır (bkz. DECISIONS #13).
 
 ## Sunucu ve güvenlik
 
@@ -49,8 +87,10 @@ Testler `src/engine/__tests__` altında; `sequenceRng` ile zar sonuçları sabit
 
 Prisma şeması Postgres'e taşınabilir şekilde yazıldı (enum ve skaler liste yok; esnek alanlar `Json`).
 Karakter dev bir JSON değil: yetenekler, sınıflar, özellikler, yeterlilikler, eşyalar, büyüler,
-yuvalar ve durumlar ayrı tablolardadır. Dünya, sahne, NPC, görev, karşılaşma, oyun oturumu,
-savaş, hafıza ve günlük tabloları sonraki fazlar için hazırdır.
+yuvalar ve durumlar ayrı tablolardadır. Oyun oturumu (`GameSession`), AI geçmişi (`DmMessage`),
+savaş (`CombatSession`/`Combatant`), motor olayları (`StoryEvent type=engine`), AI hafızası (`MemoryRecord`)
+ve oyuncu günlüğü (`JournalEntry`) Phase 2'de kullanılmaya başlandı. Dünya, sahne, NPC, görev ve karşılaşma
+tabloları sonraki fazlar için hazırdır.
 
 ## Arayüz
 

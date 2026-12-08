@@ -869,6 +869,13 @@ model GameSession {
   explorationDensity String?
   combatFrequency String?
   flags          Json? // hikâye bayrakları (found_letter: true)
+  premise        String? // oyuncunun macera fikri
+  scene          Json? // { title, location, mood, lighting, weather, timeOfDay } — oyuncuya görünür atmosfer
+  // AI DM durumu (yalnızca sunucu): oturum başında dondurulan sistem istemi ve model.
+  systemPrompt   String?
+  aiModel        String?
+  epoch          Int      @default(0) // sıkıştırma dönemi: yalnızca güncel dönemin mesajları gönderilir
+  pendingRoll    Json? // DM'in oyuncudan istediği, henüz atılmamış zar (tool_use bekliyor)
   lastPlayedAt   DateTime @default(now())
   createdAt      DateTime @default(now())
 
@@ -885,8 +892,25 @@ model GameSession {
   diceRolls     DiceRoll[]
   journal       JournalEntry[]
   relationships NpcRelationship[]
+  dmMessages    DmMessage[]
 
   @@index([ownerId, lastPlayedAt])
+}
+
+// AI DM konuşma geçmişi — yalnızca ekleme (append-only). İçerik, API'ye gönderilen/gelen
+// içerik bloklarının birebir kopyasıdır (düşünme blokları dahil); asla düzenlenmez.
+model DmMessage {
+  id            String      @id @default(cuid())
+  gameSessionId String
+  epoch         Int         @default(0)
+  seq           Int
+  role          String // user | assistant | system
+  content       Json
+  createdAt     DateTime    @default(now())
+  gameSession   GameSession @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([gameSessionId, seq])
+  @@index([gameSessionId, epoch, seq])
 }
 
 // Çok oyunculu altyapı: oturuma katılan kullanıcılar ve rolleri

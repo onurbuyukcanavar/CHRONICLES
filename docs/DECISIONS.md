@@ -43,5 +43,38 @@ terimler (`term-en`) kullanıcı tercihiyle gizlenebilir. `lang="tr"` büyük ha
 doğru yaptığından İngilizce etiketlere `lang="en"` verilir.
 
 ### 10. AI sağlayıcıları takılabilir ve opsiyonel
-`LLMProvider` arayüzü; Anthropic (varsayılan `claude-sonnet-5-5`) ve OpenAI. Anahtar yoksa AI
-özellikleri "bekliyor" olarak işaretlenir, geri kalan her şey çalışır. Adaptörler Phase 2'de yazılacak.
+Tur döngüsü sağlayıcıdan bağımsızdır; her sağlayıcı yalnızca bir `callModel` bağdaştırıcısı yazar.
+Phase 2'de **Anthropic** bağdaştırıcısı yazıldı (varsayılan `claude-opus-5-5`; Sonnet 5.5 ve Haiku 5.5
+seçilebilir). OpenAI kayıt defterinde `supported: false` olarak durur ve arayüzde "yakında" diye
+işaretlenir — sahte çalışıyormuş gibi gösterilmez. Anahtar yoksa AI özellikleri açıkça "anahtar gerekli"
+durumundadır; motor, karakterler, zarlar ve günlük AI'sız çalışır. `.env`'de `ANTHROPIC_API_KEY` varsa
+ve kullanıcı sağlayıcı seçmemişse Anthropic otomatik kullanılır.
+
+### 11. AI mekanik üretmez; sabit araç setiyle motoru çağırır
+Serbest biçimli "mekanik komut" JSON'u yerine sabit, sunucuda tanımlı 15 araç kullanılır. Böylece her
+mekanik değişiklik (zar, hasar, XP, eşya, altın, durum, savaş) tek bir doğrulanmış kod yolundan geçer ve
+`DiceRoll`/`StoryEvent` kayıtları oluşur. Canavarlar yalnızca SRD stat bloklarından, eşyalar yalnızca
+katalogdan gelir; AI yeni istatistik uyduramaz. Oyuncu zarları **oyuncu düğmeye bastığında** sunucuda atılır.
+
+### 12. Append-only geçmiş, dondurulmuş sistem istemi, basit sıkıştırma
+Modelin önceki düşünme blokları yalnızca geçmiş birebir korunursa geçerli kalır ve istem önbelleği de
+ancak öyle isabet eder. Bu yüzden: sistem istemi ve araçlar oturum başında dondurulur; değişen durum
+`role: "system"` mesajı olarak eklenir; geçmiş asla düzenlenmez. Bağlam büyüyünce "özet + yeni dönem"
+sıkıştırması yapılır (eski dönem saklanır ama gönderilmez). Bedeli: her eylemde küçük bir durum mesajı
+geçmişe eklenir (sıkıştırma bunu sınırlar).
+
+### 13. NDJSON akışı ve süreç içi tur kilidi
+Anlatım, satır başına bir JSON olay (`text`, `event`, `notice`, `state`, `error`, `done`) içeren bir
+akışla istemciye gelir; SSE yerine `fetch` + `ReadableStream` ile POST gövdesi gönderilebilir. İstemci
+bağlantıyı koparırsa tur sunucuda tamamlanır (geçmiş tutarlı kalır). Aynı oturumda eşzamanlı turları
+süreç içi bir kilit engeller; tek örnekli dağıtım için yeterli, yatay ölçeklemede DB tabanlı kilide geçilmeli.
+
+### 14. Ret yedeklemesi açık
+Anthropic çağrıları `server-side-fallback-2026-07-01` beta'sı ve `fallbacks: "default"` ile yapılır:
+güvenlik sınıflandırıcısı bir isteği reddederse API aynı isteği önerilen yedek modelde yeniden çalıştırır.
+Zincirin tamamı reddederse tur araç çalıştırmadan kapanır ve oyuncuya eylemini yeniden ifade etmesi söylenir.
+
+### 15. Oyuncu görünümü ile DM görünümü ayrı üretilir
+`dmStateText` (DM'e) canavar CP'si, gizli hafıza ve tam sayılarla; `publicView` (oyuncuya) yalnızca
+anlatım, olay kartları ve sağlık kademeleriyle üretilir. İki görünüm aynı veriden ayrı fonksiyonlarla
+türetildiği için gizli alanın yanlışlıkla istemciye sızması tek bir yerde denetlenebilir.

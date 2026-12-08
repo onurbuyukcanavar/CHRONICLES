@@ -10,7 +10,7 @@ type Initial = {
   masterVolume: number; musicVolume: number; ambientVolume: number; effectsVolume: number;
 };
 
-export function SettingsForm({ initial, providers, keyStatus }: { initial: Initial; providers: { id: string; label: string; models: { id: string; label: string }[] }[]; keyStatus: string | null }) {
+export function SettingsForm({ initial, providers, keyStatus }: { initial: Initial; providers: { id: string; label: string; models: { id: string; label: string }[]; supported: boolean }[]; keyStatus: string | null }) {
   const router = useRouter();
   const [s, setS] = useState(initial);
   const [apiKey, setApiKey] = useState("");
@@ -56,6 +56,11 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
               {providers.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </Select>
           </Field>
+          {provider && !provider.supported && (
+            <p className="rounded-md border border-ember/40 bg-ember/10 p-3 text-sm text-parchment-dim">
+              Bu sağlayıcının AI DM bağdaştırıcısı henüz yazılmadı. Anahtarını saklayabilirsin; ancak Solo Macera şimdilik yalnızca Anthropic Claude ile çalışır.
+            </p>
+          )}
           {provider && (
             <>
               <Field label="Model">

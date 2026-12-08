@@ -12,7 +12,7 @@ export const metadata = { title: "Karargâh" };
 const PHASES = [
   { n: 0, name: "Temel Altyapı", done: true },
   { n: 1, name: "Karakter & Kural Motoru", done: true },
-  { n: 2, name: "Solo Macera (AI DM)", done: false },
+  { n: 2, name: "Solo Macera (AI DM) & Günlük", done: true },
   { n: 3, name: "Dünya & Atmosfer", done: false },
   { n: 4, name: "DM Stüdyosu", done: false },
   { n: 5, name: "Atölye & Ansiklopedi", done: false },
@@ -39,7 +39,7 @@ export default async function Dashboard() {
 
       <section className="mb-8 grid gap-4 sm:grid-cols-3">
         <QuickCard href="/characters/new" icon={<Plus size={22} />} title="Yeni Karakter" text="Tür, sınıf ve geçmiş seç; kurallar motoru gerisini hesaplar." />
-        <QuickCard href="/adventure" icon={<Swords size={22} />} title="Solo Macera" text="AI Dungeon Master ile maceraya çık." badge="Phase 2" />
+        <QuickCard href="/adventure" icon={<Swords size={22} />} title="Solo Macera" text="AI Dungeon Master ile maceraya çık." />
         <QuickCard href="/studio" icon={<Castle size={22} />} title="DM Stüdyosu" text="Kendi dünyanı ve senaryonu hazırla." badge="Phase 4" />
       </section>
 
@@ -70,8 +70,10 @@ export default async function Dashboard() {
         <div className="space-y-4">
           <Panel className="p-5">
             <PanelTitle icon={<Sparkles size={14} />}>Yapay Zekâ Dungeon Master</PanelTitle>
-            {ai.configured ? (
+            {ai.configured && ai.supported ? (
               <p className="text-sm text-text-muted"><Badge tone="emerald">Hazır</Badge> <span className="ml-1">{ai.providerLabel} · {ai.model}</span></p>
+            ) : ai.configured ? (
+              <p className="text-sm text-text-muted"><Badge tone="ember">Desteklenmiyor</Badge> <span className="mt-2 block">{ai.providerLabel} bağdaştırıcısı henüz yazılmadı. AI DM için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan Anthropic Claude seç.</span></p>
             ) : (
               <p className="text-sm text-text-muted"><Badge tone="ember">Anahtar bekleniyor</Badge> <span className="mt-2 block">Oyun motoru, karakterler ve zarlar AI olmadan çalışır. AI DM için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan bir sağlayıcı yapılandır.</span></p>
             )}
