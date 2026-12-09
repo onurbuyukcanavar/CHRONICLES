@@ -1,7 +1,8 @@
 import "server-only";
 // Oturum başında DONDURULAN sistem istemi. Oturum boyunca değişen her şey (karakter durumu, savaş, hafıza)
 // sistem istemine değil, her oyuncu eyleminden sonra eklenen role:"system" mesajına yazılır.
-import { MONSTERS } from "@/content/srd/monsters";
+import { MONSTERS, type MonsterDef } from "@/content/srd/monsters";
+import { ENCYCLOPEDIA_CATEGORIES } from "@/engine/codex";
 import { CLASSES } from "@/content/srd/classes";
 import { SPECIES } from "@/content/srd/species";
 import { BACKGROUNDS } from "@/content/srd/backgrounds";
@@ -135,12 +136,16 @@ export function buildSystemPrompt(opts: {
   itemKeys: string[];
   world?: PromptWorld | null;
   campaign?: PromptCampaign | null;
+  /** SRD + kullanıcının homebrew canavarları (verilmezse yalnızca SRD) */
+  monsters?: MonsterDef[];
+  /** Ansiklopedi kayıtları (ad + özet). DM sırları dahil edilmez; kodeks reveal_lore ile açılır. */
+  lore?: { title: string; category: string; summary: string | null }[];
 }) {
   const c = opts.character;
   const cls = CLASSES[c.classes[0]?.classKey ?? ""];
   const sp = SPECIES[c.speciesKey];
   const bg = BACKGROUNDS[c.backgroundKey];
-  const monsterList = MONSTERS.map((m) => `- ${m.key}: ${m.name} (KD ${m.cr}, ${m.xp} XP) — saldırılar: ${m.actions.filter((a) => a.attack).map((a) => a.name).join(", ")}`).join("\n");
+  const monsterList = (opts.monsters ?? MONSTERS).map((m) => `- ${m.key}: ${m.name} (KD ${m.cr}, ${m.xp} XP${m.homebrew ? ", DM'in canavarı" : ""}) — saldırılar: ${m.actions.filter((a) => a.attack).map((a) => a.name).join(", ")}`).join("\n");
   const persona = [
     c.personalityTraits && `Kişilik: ${c.personalityTraits}`,
     c.ideals && `İdealler: ${c.ideals}`,
@@ -188,12 +193,24 @@ ${c.appearance ? `Görünüş: ${c.appearance}\n` : ""}${persona}
 # Macera
 ${opts.premise ? `Oyuncunun istediği macera: ${opts.premise}` : "Oyuncu belirli bir fikir vermedi: karakterin geçmişinden ve hedeflerinden beslenen özgün bir macera başlat."}
 
-${opts.world ? worldSection(opts.world) + "\n\n" : ""}${opts.campaign ? campaignSection(opts.campaign) + "\n\n" : ""}# Kullanılabilir SRD canavarları (start_combat anahtarları)
+${opts.world ? worldSection(opts.world) + "\n\n" : ""}${opts.campaign ? campaignSection(opts.campaign) + "\n\n" : ""}# Kullanılabilir canavarlar (start_combat anahtarları)
 ${monsterList}
+${loreSection(opts.lore)}
 
 # Katalog eşya anahtarları (give_item)
 ${opts.itemKeys.join(", ")}
 
 # Açılış
 İlk mesajda sahneyi set_scene ile kur, ardından karakteri olayın içine sok: kısa bir açılış anlatımı ve oyuncuya bir seçim.`;
+}
+
+const MAX_LORE = 80;
+function loreSection(lore: { title: string; category: string; summary: string | null }[] | undefined) {
+  if (!lore?.length) return "";
+  const lines = lore.slice(0, MAX_LORE).map((e) => `- ${e.title} [${ENCYCLOPEDIA_CATEGORIES[e.category as keyof typeof ENCYCLOPEDIA_CATEGORIES] ?? e.category}]${e.summary ? ": " + e.summary.slice(0, 160) : ""}`);
+  return `
+# Ansiklopedi (reveal_lore adları)
+Oyuncu bunlardan birini duyduğunda/öğrendiğinde reveal_lore ile kodeksini aç.
+${lines.join("\n")}${lore.length > MAX_LORE ? `\n(… ${lore.length - MAX_LORE} kayıt daha)` : ""}
+`;
 }

@@ -13,7 +13,7 @@ import { resolveAttack, resolveCheck } from "@/engine/checks";
 import { formatModifier, rollNotation, type AdvantageMode } from "@/engine/dice";
 import {
   activeCombatant, advanceTurn, damageMonster, encounterXp, HEALTH_BUCKET_LABELS, healthBucket, instantiateMonsters,
-  MONSTER_BY_KEY, monsterDexMod, monsterSaveModifier, resolveMonsterAttack, rollInitiativeOrder,
+  monsterDexMod, monsterSaveModifier, resolveMonsterAttack, rollInitiativeOrder,
 } from "@/engine/encounter";
 import { applyDamage, heal, longRest, rollDeathSave, type HealthState } from "@/engine/health";
 import { abilityModifier, levelForXp, XP_THRESHOLDS, xpForNextLevel } from "@/engine/rules";
@@ -24,6 +24,15 @@ import { revealLocations } from "@/server/world/discovery";
 import { changeAttitude, completeObjective, QUEST_STATUS_LABELS, setQuestStatus } from "@/server/studio/progress";
 import { DISCOVERY_LABELS } from "@/engine/map";
 import { db } from "@/server/db";
+import { monsterLookup } from "@/server/codex/monsters";
+import { codexEvents, revealCodex } from "@/server/codex/discovery";
+
+/** Tek bir savaşçının canavar tanımı (SRD ya da oturum sahibinin homebrew canavarı). */
+async function monsterDef(ctx: DmContext, key: string) {
+  const def = (await monsterLookup(ctx.userId, [key]))[key];
+  if (!def) reject(`Canavar tanımı bulunamadı: ${key}`);
+  return def!;
+}
 
 export interface DmContext {
   userId: string;
@@ -233,7 +242,7 @@ async function resolveRollInner(ctx: DmContext, input: RollInput): Promise<ToolO
 
   // Saldırı
   const { target } = await enemyTarget(ctx, input.target_id);
-  const def = MONSTER_BY_KEY[target.refId];
+  const def = await monsterDef(ctx, target.refId);
   let attackBonus: number;
   let damage: string;
   let damageType: string;
@@ -412,6 +421,13 @@ async function run(ctx: DmContext, name: DmToolName, raw: unknown): Promise<Tool
       const events: PublicEvent[] = r!.labelChanged ? [{ kind: "info", title: `${r!.npc.name}: ${r!.label}`, detail: a.reason, tone: a.delta > 0 ? "good" : "bad" }] : [];
       return ok(`${r!.npc.name} tutumu ${r!.before} → ${r!.after} (${r!.label}).`, events);
     }
+    case "reveal_lore": {
+      const a = raw as DmToolInput<"reveal_lore">;
+      const hit = await findLore(ctx, a.name);
+      if (!hit) reject(`"${a.name}" ne canavar listesinde ne de ansiklopedide var. Yalnızca listedeki adları kullan.`);
+      const changed = await revealCodex(ctx.sessionId, [{ ...hit!, level: a.level }]);
+      return ok(changed.length ? `"${hit!.name}" kodekste açıldı (${a.level}).` : `"${hit!.name}" zaten bu düzeyde biliniyor.`, codexEvents(changed));
+    }
     case "reveal_location": {
       const a = raw as DmToolInput<"reveal_location">;
       const place = await findWorldLocation(ctx.sessionId, a.name);
@@ -432,6 +448,21 @@ async function findCampaignRecord(sessionId: string, kind: "quest" | "npc", name
     : await db.npc.findMany({ where: { campaignId: s.campaignId }, select: { id: true, name: true } });
   const n = norm(name);
   return rows.find((r) => norm(r.name) === n) ?? rows.find((r) => norm(r.name).length >= 3 && (n.includes(norm(r.name)) || norm(r.name).includes(n))) ?? null;
+}
+
+/** Ad eşleşen canavar (SRD + homebrew) ya da oturumun dünyasındaki/genel ansiklopedi kaydı. */
+async function findLore(ctx: DmContext, name: string): Promise<{ kind: "monster" | "entry"; id: string; name: string } | null> {
+  const norm = (x: string) => x.trim().toLocaleLowerCase("tr");
+  const n = norm(name);
+  const s = await db.gameSession.findUnique({ where: { id: ctx.sessionId }, select: { worldId: true } });
+  const entries = await db.encyclopediaEntry.findMany({ where: { ownerId: ctx.userId, OR: [{ worldId: null }, ...(s?.worldId ? [{ worldId: s.worldId }] : [])] }, select: { id: true, title: true } });
+  const e = entries.find((x) => norm(x.title) === n);
+  if (e) return { kind: "entry", id: e.id, name: e.title };
+  const monsters = Object.values(await monsterLookup(ctx.userId));
+  const m = monsters.find((x) => norm(x.name) === n || norm(x.nameEn) === n);
+  if (m) return { kind: "monster", id: m.key, name: m.name };
+  const loose = entries.find((x) => norm(x.title).length >= 4 && n.includes(norm(x.title)));
+  return loose ? { kind: "entry", id: loose.id, name: loose.title } : null;
 }
 
 /** Oturumun dünyasında adı eşleşen mekân (büyük/küçük harf ve Türkçe i/İ duyarsız). */
@@ -498,7 +529,7 @@ async function castSpell(ctx: DmContext, a: DmToolInput<"cast_spell">): Promise<
         lines.push(`Hedef ${id} geçersiz veya yere serilmiş; atlandı.`);
         continue;
       }
-      const mdef = MONSTER_BY_KEY[t.refId];
+      const mdef = await monsterDef(ctx, t.refId);
       const save = resolveCheck({ modifier: monsterSaveModifier(mdef, m.save), dc, kind: "save" }, serverRng);
       await recordRoll(ctx, { actor: t.name, notation: `1d20${formatModifier(save.modifier)}`, rollType: "save", reason: `${def.name} — ${ABILITY_INFO[m.save].tr} kurtarması`, rolls: [{ die: 20, results: save.rolls, kept: [save.natural] }], modifier: save.modifier, total: save.total, natural: save.natural, targetDc: dc, success: save.success });
       let line = `${t.name}: kurtarma ${save.total} vs KS ${dc} → ${save.success ? "BAŞARILI" : "BAŞARISIZ"}`;
@@ -526,7 +557,8 @@ async function startCombat(ctx: DmContext, a: DmToolInput<"start_combat">): Prom
   const c = await getOwnedCharacter(ctx.characterId, ctx.userId);
   if (c.currentHp <= 0) reject("Oyuncu 0 CP'de; yeni savaş başlatılamaz.");
   const sheet = sheetFor(c);
-  const monsters = instantiateMonsters(a.monsters);
+  const lookup = await monsterLookup(ctx.userId, a.monsters.map((m) => m.key));
+  const monsters = instantiateMonsters(a.monsters, lookup);
   const entries = [
     { id: "player", dexMod: sheet.initiative, mode: (a.player_advantage ?? "none") as AdvantageMode, name: c.name },
     ...monsters.map((m, i) => ({ id: `m${i}`, dexMod: monsterDexMod(m.def), mode: "none" as AdvantageMode, name: m.name })),
@@ -549,12 +581,16 @@ async function startCombat(ctx: DmContext, a: DmToolInput<"start_combat">): Prom
   await recordRoll(ctx, { characterId: c.id, combatSessionId: combat.id, actor: c.name, notation: `1d20${formatModifier(sheet.initiative)}`, rollType: "initiative", reason: "İnisiyatif", rolls: [{ die: 20, results: [playerInit.natural], kept: [playerInit.natural] }], modifier: sheet.initiative, total: playerInit.initiative, natural: playerInit.natural });
   const lines = combat.combatants.map((x, i) => {
     if (x.kind === "character") return `${i + 1}. ${x.name} [oyuncu, id ${x.id}] inisiyatif ${x.initiative}, CP ${x.hp}/${x.maxHp}, ZS ${x.ac}`;
-    const d = MONSTER_BY_KEY[x.refId];
+    const d = lookup[x.refId];
     return `${i + 1}. ${x.name} [id ${x.id}] inisiyatif ${x.initiative}, CP ${x.hp}, ZS ${x.ac}, saldırılar: ${d.actions.filter((y) => y.attack).map((y) => `${y.name} (+${y.attack!.bonus}, ${y.attack!.damage} ${y.attack!.damageType})`).join("; ")}`;
   });
   const first = combat.combatants[0];
+  // Karşılaşılan canavarlar Bestiary'de "Kısmen biliniyor" olur.
+  const seen = [...new Map(monsters.map((m) => [m.key, m.def])).values()];
+  const codex = await revealCodex(ctx.sessionId, seen.map((d) => ({ kind: "monster" as const, id: d.key, name: d.name, level: "partial" as const })));
   return ok(`Savaş başladı (tur 1). İnisiyatif sırası:\n${lines.join("\n")}\nİlk sıra: ${first.name}${first.kind === "character" ? " (oyuncu — ne yapacağını sor)" : " — monster_attack ile davran, sonra next_turn"}.`, [
     { kind: "combat", title: "Savaş başladı!", detail: combat.combatants.map((x) => `${x.name} ${x.initiative}`).join(" · "), tone: "bad" },
+    ...codexEvents(codex),
   ]);
 }
 
@@ -569,7 +605,7 @@ async function monsterAttack(ctx: DmContext, a: DmToolInput<"monster_attack">): 
   const c = await getOwnedCharacter(ctx.characterId, ctx.userId);
   if (c.deathSaveFailures >= 3) reject("Oyuncu ölü.");
   const sheet = sheetFor(c);
-  const def = MONSTER_BY_KEY[m!.refId];
+  const def = await monsterDef(ctx, m!.refId);
   // 0 CP'deki hedefe 5 ft içinden isabet otomatik kritik (SRD: Bilinçsiz); burada avantaj olarak yansıtılır.
   const mode: AdvantageMode = c.currentHp === 0 ? "advantage" : a.advantage ?? "none";
   const r = resolveMonsterAttack(def, a.action, { ac: sheet.armorClass, resistances: sheet.resistances }, mode, serverRng);
@@ -615,7 +651,12 @@ async function endCombat(ctx: DmContext, a: DmToolInput<"end_combat">): Promise<
   let text = `Savaş bitti (${labels[a.outcome]}).`;
   if (a.outcome === "victory") {
     const defeated = combat!.combatants.filter((x) => x.kind === "monster" && x.isDefeated);
-    const xp = encounterXp(defeated);
+    const lookup = await monsterLookup(ctx.userId, defeated.map((x) => x.refId));
+    const xp = encounterXp(defeated, lookup);
+    // Yenilen canavarlar Bestiary'de tamamen açılır.
+    const kinds = [...new Set(defeated.map((x) => x.refId))].filter((k) => lookup[k]);
+    const codex = await revealCodex(ctx.sessionId, kinds.map((k) => ({ kind: "monster" as const, id: k, name: lookup[k].name, level: "discovered" as const })));
+    events.push(...codexEvents(codex));
     if (xp > 0) {
       const c = await getOwnedCharacter(ctx.characterId, ctx.userId);
       const g = await grantXp(c, xp, `${defeated.length} düşman yenildi`);
@@ -638,7 +679,7 @@ async function setCondition(ctx: DmContext, a: DmToolInput<"set_condition">): Pr
   const combat = await activeCombat(ctx.sessionId);
   const t = combat?.combatants.find((x) => x.id === a.target);
   if (!t) reject(`Hedef bulunamadı: ${a.target}. 'player' veya aktif savaşçı kimliği kullan.`);
-  const def = t!.kind === "monster" ? MONSTER_BY_KEY[t!.refId] : undefined;
+  const def = t!.kind === "monster" ? await monsterDef(ctx, t!.refId) : undefined;
   if (a.active && def?.conditionImmunities?.includes(a.condition)) reject(`${t!.name} ${a.condition} durumuna bağışık.`);
   const set = new Set(conditionsOf(t!.conditions));
   if (a.active) set.add(a.condition);

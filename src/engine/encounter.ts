@@ -8,6 +8,26 @@ import { modifyDamage } from "./health";
 
 export const MONSTER_BY_KEY: Record<string, MonsterDef> = Object.fromEntries(MONSTERS.map((m) => [m.key, m]));
 
+/** Anahtar → canavar tanımı. Varsayılan SRD; sunucu homebrew canavarları ekleyerek genişletir. */
+export type MonsterLookup = Record<string, MonsterDef>;
+
+/** SRD 5.2 Meydan Okuma → XP tablosu. */
+export const CR_XP: Record<string, number> = {
+  "0": 10, "0.125": 25, "0.25": 50, "0.5": 100, "1": 200, "2": 450, "3": 700, "4": 1100, "5": 1800, "6": 2300, "7": 2900,
+  "8": 3900, "9": 5000, "10": 5900, "11": 7200, "12": 8400, "13": 10000, "14": 11500, "15": 13000, "16": 15000, "17": 18000,
+  "18": 20000, "19": 22000, "20": 25000, "21": 33000, "22": 41000, "23": 50000, "24": 62000, "25": 75000, "26": 90000,
+  "27": 105000, "28": 120000, "29": 135000, "30": 155000,
+};
+export const CR_VALUES = Object.keys(CR_XP).map(Number);
+
+export function xpForCr(cr: number): number | null {
+  return CR_XP[String(cr)] ?? null;
+}
+
+export function formatCr(n: number) {
+  return n === 0.125 ? "1/8" : n === 0.25 ? "1/4" : n === 0.5 ? "1/2" : String(n);
+}
+
 export interface CombatantState {
   id: string;
   kind: "character" | "monster";
@@ -28,14 +48,14 @@ export class EncounterError extends Error {}
 export const MAX_MONSTERS_PER_ENCOUNTER = 12;
 
 /** Canavar listesini doğrular ve numaralı isimlerle (Kurt 1, Kurt 2) örnekler. SRD dışı anahtar reddedilir. */
-export function instantiateMonsters(spec: { key: string; count: number }[]): { key: string; name: string; def: MonsterDef }[] {
+export function instantiateMonsters(spec: { key: string; count: number }[], lookup: MonsterLookup = MONSTER_BY_KEY): { key: string; name: string; def: MonsterDef }[] {
   const total = spec.reduce((s, m) => s + m.count, 0);
   if (total < 1) throw new EncounterError("Karşılaşmada en az bir canavar olmalı");
   if (total > MAX_MONSTERS_PER_ENCOUNTER) throw new EncounterError(`Bir karşılaşmada en fazla ${MAX_MONSTERS_PER_ENCOUNTER} canavar olabilir`);
   const out: { key: string; name: string; def: MonsterDef }[] = [];
   for (const m of spec) {
-    const def = MONSTER_BY_KEY[m.key];
-    if (!def) throw new EncounterError(`Bilinmeyen canavar: ${m.key}. Kullanılabilir: ${Object.keys(MONSTER_BY_KEY).join(", ")}`);
+    const def = lookup[m.key];
+    if (!def) throw new EncounterError(`Bilinmeyen canavar: ${m.key}. Kullanılabilir: ${Object.keys(lookup).join(", ")}`);
     if (!Number.isInteger(m.count) || m.count < 1) throw new EncounterError("Canavar sayısı pozitif tam sayı olmalı");
     for (let i = 1; i <= m.count; i++) out.push({ key: def.key, name: m.count > 1 ? `${def.name} ${i}` : def.name, def });
   }
@@ -101,14 +121,14 @@ export function resolveMonsterAttack(
 /** Canavara hasar: direnç/bağışıklık/zafiyet SRD verisinden. 0 CP = yenildi. */
 export function damageMonster(def: MonsterDef, hp: number, amount: number, damageType?: string) {
   const mod = damageType
-    ? modifyDamage(amount, damageType, { immunities: def.immunities, vulnerabilities: def.vulnerabilities })
+    ? modifyDamage(amount, damageType, { resistances: def.resistances, immunities: def.immunities, vulnerabilities: def.vulnerabilities })
     : { amount, modifiedBy: null };
   const next = Math.max(0, hp - mod.amount);
   return { hp: next, applied: hp - next, modifiedBy: mod.modifiedBy, defeated: next === 0 };
 }
 
 export function monsterSaveModifier(def: MonsterDef, ability: "str" | "dex" | "con" | "int" | "wis" | "cha") {
-  return abilityModifier(def[ability]);
+  return def.savingThrows?.[ability] ?? abilityModifier(def[ability]);
 }
 
 /** Oyuncuya gösterilen sağlık kademesi — gizli CP değeri istemciye gitmez. */
@@ -130,8 +150,8 @@ export const HEALTH_BUCKET_LABELS: Record<ReturnType<typeof healthBucket>, strin
 };
 
 /** Zafer XP'si: yenilen canavarların SRD XP toplamı (solo oyunda tek karaktere). */
-export function encounterXp(defeated: { refId: string }[]) {
-  return defeated.reduce((s, c) => s + (MONSTER_BY_KEY[c.refId]?.xp ?? 0), 0);
+export function encounterXp(defeated: { refId: string }[], lookup: MonsterLookup = MONSTER_BY_KEY) {
+  return defeated.reduce((s, c) => s + (lookup[c.refId]?.xp ?? 0), 0);
 }
 
 // ─────────────────────────────── karşılaşma zorluğu ───────────────────────────────
@@ -153,8 +173,8 @@ export const ENCOUNTER_DIFFICULTY_LABELS: Record<EncounterDifficulty, string> = 
  * Karşılaşmanın toplam canavar XP'sini grup bütçesiyle karşılaştırır.
  * Yüksek bütçenin üstü "Ölümcül", düşük bütçenin yarısının altı "Önemsiz" olarak işaretlenir (uyarı amaçlı).
  */
-export function encounterDifficulty(monsters: { key: string; count: number }[], partyLevel: number, partySize = 1) {
-  const xp = monsters.reduce((s, m) => s + (MONSTER_BY_KEY[m.key]?.xp ?? 0) * m.count, 0);
+export function encounterDifficulty(monsters: { key: string; count: number }[], partyLevel: number, partySize = 1, lookup: MonsterLookup = MONSTER_BY_KEY) {
+  const xp = monsters.reduce((s, m) => s + (lookup[m.key]?.xp ?? 0) * m.count, 0);
   const lv = Math.min(20, Math.max(1, Math.round(partyLevel)));
   const [low, moderate, high] = XP_BUDGET_PER_CHARACTER[lv].map((v) => v * Math.max(1, partySize));
   const rating: EncounterDifficulty = xp > high ? "deadly" : xp > moderate ? "high" : xp > low ? "moderate" : xp >= low / 2 ? "low" : "trivial";

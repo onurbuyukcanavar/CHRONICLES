@@ -15,7 +15,7 @@ const PHASES = [
   { n: 2, name: "Solo Macera (AI DM) & Günlük", done: true },
   { n: 3, name: "Dünya & Atmosfer", done: true },
   { n: 4, name: "DM Stüdyosu", done: true },
-  { n: 5, name: "Atölye & Ansiklopedi", done: false },
+  { n: 5, name: "Atölye & Ansiklopedi", done: true },
 ];
 
 export default async function Dashboard() {

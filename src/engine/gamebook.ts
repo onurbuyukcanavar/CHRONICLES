@@ -3,7 +3,7 @@
 // savaş veya doğrudan geçiş içerebilir. Tüm zar atışları sunucuda oyun motoruyla çözülür.
 import { ABILITIES, CONDITIONS, SKILL_KEYS, type Ability, type Skill } from "@/content/srd/core";
 import { ARMOR, GEAR, WEAPONS } from "@/content/srd/equipment";
-import { MONSTERS } from "@/content/srd/monsters";
+import { MONSTERS, type MonsterDef } from "@/content/srd/monsters";
 import { WORLD_TEMPLATES } from "@/content/worlds";
 import { SOUND_PROFILES, TEMPERATURES, VISIBILITIES, WEATHERS, type Temperature, type Visibility, type Weather } from "./atmosphere";
 import { parseNotation } from "./dice";
@@ -31,7 +31,9 @@ export type Effect =
   /** Görev hedefini tamamlar (görev otomatik olarak aktifleşir). */
   | { type: "objective"; quest: string; objective: string }
   /** NPC'nin kahramana tutumunu değiştirir (-100..100 ölçeğinde). */
-  | { type: "attitude"; npc: string; delta: number };
+  | { type: "attitude"; npc: string; delta: number }
+  /** Kodeks kaydını açar: "monster:<anahtar>" ya da "entry:<ansiklopedi kimliği>". Bilgi geri gitmez. */
+  | { type: "codex"; ref: string; level: "heard" | "partial" | "discovered" };
 
 export type QuestStatus = "unknown" | "active" | "completed" | "failed";
 
@@ -134,6 +136,10 @@ export interface AdventureModule {
   /** Kampanya görevleri ve NPC'leri (etki doğrulaması ve görünüm için) */
   quests?: Record<string, { name: string; xp: number; objectives: Record<string, string> }>;
   npcs?: Record<string, { name: string }>;
+  /** Modülde kullanılan homebrew canavarlar (anahtar → tanım). SRD canavarları her zaman geçerlidir. */
+  monsters?: Record<string, MonsterDef>;
+  /** Açılabilecek ansiklopedi kayıtları (kimlik → başlık) */
+  codex?: Record<string, { name: string }>;
   start: string;
   scenes: Scene[];
 }
@@ -208,6 +214,11 @@ export function nextSceneId(current: string, outcome: Outcome | Choice) {
 
 const ITEM_KEYS = new Set([...WEAPONS.map((w) => w.key), ...ARMOR.map((a) => a.key), ...GEAR.map((g) => g.key)]);
 const MONSTER_KEYS = new Set(MONSTERS.map((m) => m.key));
+
+/** Modülün canavar sözlüğü: SRD + modüle gömülü homebrew canavarlar. */
+export function moduleMonsterLookup(mod: AdventureModule): Record<string, MonsterDef> {
+  return mod.monsters ? { ...Object.fromEntries(MONSTERS.map((m) => [m.key, m])), ...mod.monsters } : Object.fromEntries(MONSTERS.map((m) => [m.key, m]));
+}
 const CONDITION_KEYS = new Set(Object.keys(CONDITIONS));
 
 function outcomesOf(c: Choice): Outcome[] {
@@ -221,6 +232,8 @@ interface ValidationCtx {
   places: Set<string> | null;
   quests: AdventureModule["quests"];
   npcs: AdventureModule["npcs"];
+  monsters: Set<string>;
+  codex: AdventureModule["codex"];
 }
 
 function validateRequirement(req: Requirement | undefined, where: string, errors: string[], ctx: ValidationCtx) {
@@ -266,6 +279,14 @@ function validateEffects(effects: Effect[] | undefined, where: string, errors: s
         if (!ctx.quests?.[e.quest]) errors.push(`${where}: bilinmeyen görev`);
         else if (!ctx.quests[e.quest].objectives[e.objective]) errors.push(`${where}: bilinmeyen görev hedefi`);
         break;
+      case "codex": {
+        const m = /^(monster|entry):(.+)$/.exec(e.ref);
+        if (!m) errors.push(`${where}: geçersiz kodeks kaydı`);
+        else if (m[1] === "monster" && !ctx.monsters.has(m[2])) errors.push(`${where}: bilinmeyen canavar ${m[2]}`);
+        else if (m[1] === "entry" && !ctx.codex?.[m[2]]) errors.push(`${where}: bilinmeyen ansiklopedi kaydı`);
+        if (!["heard", "partial", "discovered"].includes(e.level)) errors.push(`${where}: geçersiz bilgi düzeyi`);
+        break;
+      }
       case "attitude":
         if (!ctx.npcs?.[e.npc]) errors.push(`${where}: bilinmeyen NPC`);
         if (!Number.isInteger(e.delta) || e.delta === 0 || Math.abs(e.delta) > 100) errors.push(`${where}: tutum değişimi -100..100 olmalı`);
@@ -286,7 +307,7 @@ export function validateModule(mod: AdventureModule): string[] {
   if (mod.world && !mod.places && !WORLD_TEMPLATES[mod.world]) errors.push(`Bilinmeyen dünya şablonu: ${mod.world}`);
   const placeMap = modulePlaces(mod);
   const places = placeMap ? new Set(Object.keys(placeMap)) : null;
-  const ctx: ValidationCtx = { places, quests: mod.quests, npcs: mod.npcs };
+  const ctx: ValidationCtx = { places, quests: mod.quests, npcs: mod.npcs, monsters: new Set([...MONSTER_KEYS, ...Object.keys(mod.monsters ?? {})]), codex: mod.codex };
 
   for (const s of mod.scenes) {
     const w = `sahne ${s.id}`;
@@ -334,7 +355,7 @@ export function validateModule(mod: AdventureModule): string[] {
       if (c.combat) {
         if (!c.combat.monsters.length) errors.push(`${cw}: savaşta canavar yok`);
         for (const m of c.combat.monsters) {
-          if (!MONSTER_KEYS.has(m.key)) errors.push(`${cw}: bilinmeyen canavar ${m.key}`);
+          if (!ctx.monsters.has(m.key)) errors.push(`${cw}: bilinmeyen canavar ${m.key}`);
           if (m.count < 1 || m.count > 6) errors.push(`${cw}: canavar adedi 1-6 olmalı`);
         }
         if (!c.combat.victory.goto || c.combat.victory.goto === s.id) errors.push(`${cw}: zafer sonucu başka bir sahneye gitmeli`);

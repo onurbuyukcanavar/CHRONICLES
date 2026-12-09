@@ -38,7 +38,8 @@ model User {
   monsters      Monster[]
   npcs          Npc[]
   encyclopedia  EncyclopediaEntry[]
-  favorites     EncyclopediaFavorite[]
+  favorites     Favorite[]
+  workshopDrafts WorkshopDraft[]
   contentPacks  ContentPack[]
   auditLogs     AuditLog[]
 }
@@ -446,9 +447,6 @@ model World {
   continents   Continent[]
   regions      Region[]
   locations    Location[]
-  factions     Faction[]
-  peoples      People[]
-  historyEvents WorldHistoryEvent[]
   maps         GameMap[]
   campaigns    Campaign[]
   npcs         Npc[]
@@ -524,40 +522,6 @@ model LocationLink {
   to         Location @relation("LinkTo", fields: [toId], references: [id], onDelete: Cascade)
 }
 
-// Din, lonca, örgüt, siyasi yapı
-model Faction {
-  id          String  @id @default(cuid())
-  worldId     String
-  kind        String // religion | guild | organization | political | cult
-  name        String
-  description String?
-  goals       String?
-  secrets     String?
-  isHidden    Boolean @default(false)
-  world       World   @relation(fields: [worldId], references: [id], onDelete: Cascade)
-}
-
-// Dünyaya özgü halklar / ırklar / topluluklar
-model People {
-  id          String  @id @default(cuid())
-  worldId     String
-  name        String
-  description String?
-  speciesKey  String?
-  world       World   @relation(fields: [worldId], references: [id], onDelete: Cascade)
-}
-
-model WorldHistoryEvent {
-  id          String  @id @default(cuid())
-  worldId     String
-  era         String?
-  year        Int?
-  title       String
-  description String?
-  isHidden    Boolean @default(false)
-  world       World   @relation(fields: [worldId], references: [id], onDelete: Cascade)
-}
-
 // Harita görseli, koordinatlar ve oyun verisi birbirinden ayrık tutulur.
 model GameMap {
   id           String      @id @default(cuid())
@@ -600,6 +564,7 @@ model Campaign {
   mainConflict     String?
   antagonist       String?
   genre            String?
+  theme            String?
   tone             String?
   difficulty       String   @default("normal")
   recommendedLevel Int      @default(1)
@@ -616,7 +581,7 @@ model Campaign {
   quests       Quest[]
   encounters   Encounter[]
   npcs         Npc[]
-  storyNodes   StoryNode[]
+  drafts       WorkshopDraft[]
   gameSessions GameSession[]
 
   @@index([ownerId])
@@ -750,6 +715,7 @@ model Npc {
   occupation  String?
   personality String?
   speechStyle String?
+  dialogue    String? // örnek replikler (DM)
   motivation  String?
   goal        String?
   fear        String?
@@ -834,31 +800,6 @@ model QuestProgress {
   quest               Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
 
   @@unique([gameSessionId, questId])
-}
-
-// Dallanan hikâye node editörü
-model StoryNode {
-  id         String   @id @default(cuid())
-  campaignId String
-  kind       String // scene | dialogue | quest | combat | decision | condition | event | reward | ending
-  refId      String? // ilgili Scene/Quest/Encounter
-  title      String
-  data       Json?
-  x          Float    @default(0)
-  y          Float    @default(0)
-  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  outgoing   StoryEdge[] @relation("EdgeFrom")
-  incoming   StoryEdge[] @relation("EdgeTo")
-}
-
-model StoryEdge {
-  id        String    @id @default(cuid())
-  fromId    String
-  toId      String
-  label     String?
-  condition Json?
-  from      StoryNode @relation("EdgeFrom", fields: [fromId], references: [id], onDelete: Cascade)
-  to        StoryNode @relation("EdgeTo", fields: [toId], references: [id], onDelete: Cascade)
 }
 
 model Encounter {
@@ -1104,8 +1045,9 @@ model EncyclopediaEntry {
   worldId       String?
   category      String // region | city | kingdom | people | species | religion | organization | person | history | myth | legend | politics | creature
   title         String
-  summary       String?
-  content       String?
+  summary       String? // "Duyulmuş" düzeyinde görünür
+  content       String? // "Kısmen biliniyor" düzeyinde görünür
+  deepContent   String? // "Keşfedilmiş" düzeyinde görünür
   secretContent String? // yalnızca DM
   tags          Json?
   imageAssetId  String?
@@ -1113,19 +1055,9 @@ model EncyclopediaEntry {
   updatedAt     DateTime @updatedAt
   owner         User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   world         World?   @relation(fields: [worldId], references: [id], onDelete: Cascade)
-  favorites     EncyclopediaFavorite[]
 
   @@index([worldId, category])
-}
-
-model EncyclopediaFavorite {
-  id      String            @id @default(cuid())
-  userId  String
-  entryId String
-  user    User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  entry   EncyclopediaEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, entryId])
+  @@index([ownerId])
 }
 
 // ─────────────────────────── VARLIKLAR & ATMOSFER ───────────────────────────
@@ -1152,4 +1084,38 @@ model AudioProfile {
   createdAt DateTime @default(now())
   owner     User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   scenes    Scene[]
+}
+
+// Kodeks favorileri: kind = monster | spell | item | entry; ref = anahtar ya da kayıt kimliği
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  kind      String
+  ref       String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, ref])
+}
+
+// Macera Atölyesi: AI'ın ürettiği öneriler. DM önizler, düzenler, kabul eder ya da reddeder; kabul edilmeden oyuna girmez.
+model WorkshopDraft {
+  id         String    @id @default(cuid())
+  ownerId    String
+  campaignId String?
+  kind       String // idea | story | npc | quest | encounter | secrets | dialogue | branches | endings | scene | review | monster
+  targetId   String? // ilgili sahne / NPC
+  prompt     String?
+  status     String    @default("pending") // pending | accepted | rejected
+  payload    Json
+  applied    Json? // kabulde oluşturulan kayıtlar
+  provider   String
+  model      String
+  createdAt  DateTime  @default(now())
+  decidedAt  DateTime?
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  campaign   Campaign? @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, createdAt])
+  @@index([campaignId, status])
 }

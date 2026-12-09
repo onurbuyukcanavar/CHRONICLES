@@ -5,7 +5,22 @@ import { db } from "@/server/db";
 import { DAMAGE_TYPES } from "@/content/srd/core";
 import { ITEM_CATEGORY_LABELS, MASTERY_PROPERTIES, RARITY_LABELS, WEAPON_PROPERTIES } from "@/content/srd/equipment";
 
+import { FavoriteStar } from "@/components/codex/FavoriteStar";
+import { favoriteRefs } from "@/server/codex/service";
+
 export const metadata = { title: "Eşya Kataloğu" };
+
+/** Katalog grupları (spec: silah, zırh, kalkan, ekipman, büyülü eşya, iksir, biblo, diğer) */
+const GROUPS: Record<string, { label: string; cats: string[] }> = {
+  weapon: { label: "Silahlar", cats: ["weapon", "ammunition"] },
+  armor: { label: "Zırhlar", cats: ["armor"] },
+  shield: { label: "Kalkanlar", cats: ["shield"] },
+  gear: { label: "Ekipman", cats: ["gear", "tool", "pack", "focus"] },
+  magic: { label: "Büyülü eşyalar", cats: ["magic"] },
+  potion: { label: "İksirler", cats: ["potion"] },
+  trinket: { label: "Biblolar", cats: ["trinket"] },
+};
+const KNOWN_CATS = new Set(Object.values(GROUPS).flatMap((g) => g.cats));
 
 function price(cp: number) {
   if (!cp) return "—";
@@ -14,25 +29,36 @@ function price(cp: number) {
   return `${cp} CP`;
 }
 
-export default async function ItemsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string }> }) {
+export default async function ItemsPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; rarity?: string; fav?: string }> }) {
   const user = await requireUser();
-  const { q = "", cat = "" } = await searchParams;
+  const { q = "", cat = "", rarity = "", fav = "" } = await searchParams;
+  const favSet = new Set(await favoriteRefs(user.id, "item"));
   const items = await db.item.findMany({
-    where: { OR: [{ ownerId: null }, { ownerId: user.id }], ...(cat ? { category: cat } : {}) },
+    where: {
+      OR: [{ ownerId: null }, { ownerId: user.id }],
+      ...(cat === "other" ? { category: { notIn: [...KNOWN_CATS] } } : cat && GROUPS[cat] ? { category: { in: GROUPS[cat].cats } } : {}),
+      ...(rarity ? { rarity } : {}),
+    },
     orderBy: [{ category: "asc" }, { name: "asc" }],
   });
   const needle = q.toLocaleLowerCase("tr");
-  const list = items.filter((i) => !needle || i.name.toLocaleLowerCase("tr").includes(needle) || i.nameEn?.toLowerCase().includes(needle));
+  const list = items.filter((i) => (!needle || i.name.toLocaleLowerCase("tr").includes(needle) || i.nameEn?.toLowerCase().includes(needle)) && (!fav || favSet.has(i.key ?? "")));
 
   return (
     <>
       <PageHeader eyebrow="Item Compendium" title="Eşya Kataloğu" subtitle="Silahlar, zırhlar, ekipmanlar, iksirler ve büyülü eşyalar (SRD 5.2)." />
-      <form className="mb-6 grid gap-2 sm:grid-cols-[1fr_220px_auto]">
+      <form className="mb-6 grid gap-2 sm:grid-cols-2 lg:grid-cols-[1fr_200px_180px_auto_auto]">
         <Input name="q" defaultValue={q} placeholder="Eşya ara…" />
         <Select name="cat" defaultValue={cat}>
           <option value="">Tüm kategoriler</option>
-          {Object.entries(ITEM_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          {Object.entries(GROUPS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}
+          <option value="other">Diğer</option>
         </Select>
+        <Select name="rarity" defaultValue={rarity}>
+          <option value="">Tüm nadirlikler</option>
+          {Object.entries(RARITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+        <label className="flex items-center gap-1.5 text-sm text-text-muted"><input type="checkbox" name="fav" value="1" defaultChecked={!!fav} /> Favoriler</label>
         <button className="rounded-lg border border-line-strong bg-surface-2 px-4 text-sm hover:border-gold-dim">Filtrele</button>
       </form>
       {list.length === 0 ? <EmptyState icon={<Gem size={36} />} title="Eşleşen eşya yok" /> : (
@@ -47,7 +73,7 @@ export default async function ItemsPage({ searchParams }: { searchParams: Promis
                 return (
                   <tr key={i.id} className="align-top hover:bg-surface-2/50">
                     <td className="px-4 py-2.5">
-                      <p className="text-parchment">{i.name}</p>
+                      <p className="flex items-center gap-1 text-parchment">{i.name}{i.key && <FavoriteStar kind="item" refKey={i.key} initial={favSet.has(i.key)} />}</p>
                       <p lang="en" className="term-en text-[11px] text-text-faint">{i.nameEn}</p>
                     </td>
                     <td className="px-4 py-2.5 text-text-muted">

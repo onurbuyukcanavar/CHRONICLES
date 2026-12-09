@@ -17,6 +17,7 @@ import { db } from "@/server/db";
 import { executeTool, resolvePlayerRoll, validateRoll, type DmContext } from "./execute";
 import { promptCampaign } from "@/server/studio/prompt-data";
 import { sessionLocks } from "@/server/locks";
+import { monsterCatalog } from "@/server/codex/monsters";
 import { buildSystemPrompt, type Difficulty, type PromptWorld, type Tone } from "./prompt";
 import { dmStateText, OPENING_MARKER, publicView, SUMMARY_MARKER, type AdventureView } from "./state";
 
@@ -51,13 +52,15 @@ export async function createAdventure(userId: string, input: { characterId: stri
   const world = worldId ? await promptWorld(userId, worldId) : null;
   const character = await getOwnedCharacter(input.characterId, userId);
   if (character.deathSaveFailures >= 3) throw new ApiError(400, "Ölü bir karakterle maceraya çıkılamaz.");
-  const [settings, items] = await Promise.all([
+  const [settings, items, monsters, lore] = await Promise.all([
     db.userSettings.findUnique({ where: { userId } }),
     db.item.findMany({ where: { ownerId: null, key: { not: null } }, select: { key: true }, orderBy: { key: "asc" } }),
+    monsterCatalog(userId),
+    db.encyclopediaEntry.findMany({ where: { ownerId: userId, OR: [{ worldId: null }, ...(worldId ? [{ worldId }] : [])] }, select: { title: true, category: true, summary: true }, orderBy: { title: "asc" } }),
   ]);
   const systemPrompt = buildSystemPrompt({
     character, premise: input.premise?.trim() || null, tone: input.tone, difficulty: input.difficulty,
-    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!), world, campaign: camp?.campaign ?? null,
+    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!), world, campaign: camp?.campaign ?? null, monsters, lore,
   });
   const session = await db.gameSession.create({
     data: {

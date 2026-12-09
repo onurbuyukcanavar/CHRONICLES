@@ -3,6 +3,8 @@
 // AdventureModule biçimine çevirir: kullanıcının kampanyası AI olmadan, aynı kural motoru ve doğrulayıcıyla oynanır.
 import type { Prisma } from "@prisma/client";
 import { normalizeAtmosphere, SOUND_PROFILES } from "@/engine/atmosphere";
+import { rowToDef } from "@/server/codex/monster-row";
+import type { MonsterDef } from "@/content/srd/monsters";
 import type { AdventureModule, Check, Choice, CombatSpec, Effect, Outcome, Requirement, Scene, Trigger } from "@/engine/gamebook";
 
 export const CAMPAIGN_INCLUDE = {
@@ -10,7 +12,7 @@ export const CAMPAIGN_INCLUDE = {
     orderBy: { createdAt: "asc" },
     include: {
       location: { select: { id: true, name: true, kind: true } },
-      choices: { orderBy: { order: "asc" }, include: { outcomes: true, encounter: { include: { monsters: { include: { monster: { select: { key: true } } } } } } } },
+      choices: { orderBy: { order: "asc" }, include: { outcomes: true, encounter: { include: { monsters: { include: { monster: true } } } } } },
       objects: { include: { item: { select: { key: true } } } },
       npcs: { include: { npc: { select: { id: true, name: true } } } },
     },
@@ -18,6 +20,7 @@ export const CAMPAIGN_INCLUDE = {
   quests: { include: { objectives: true } },
   npcs: { select: { id: true, name: true } },
   world: { select: { id: true, locations: { select: { id: true, name: true, kind: true } } } },
+  owner: { select: { encyclopedia: { select: { id: true, title: true, worldId: true } } } },
 } satisfies Prisma.CampaignInclude;
 export type LoadedCampaign = Prisma.CampaignGetPayload<{ include: typeof CAMPAIGN_INCLUDE }>;
 
@@ -121,6 +124,11 @@ export function compileCampaign(c: LoadedCampaign): AdventureModule {
     };
   });
 
+  // Homebrew canavarlar modüle gömülür (motor anahtardan tanıma ulaşır); SRD canavarları her zaman bilinir.
+  const monsters: Record<string, MonsterDef> = {};
+  for (const s of c.scenes) for (const ch of s.choices) for (const em of ch.encounter?.monsters ?? []) if (em.monster.ownerId && em.monster.key) monsters[em.monster.key] = rowToDef(em.monster);
+  const codex = Object.fromEntries((c.owner?.encyclopedia ?? []).filter((e) => !e.worldId || e.worldId === c.worldId).map((e) => [e.id, { name: e.title }]));
+
   return {
     key: campaignModuleKey(c.id),
     title: c.name,
@@ -131,6 +139,8 @@ export function compileCampaign(c: LoadedCampaign): AdventureModule {
     ...(places ? { places } : {}),
     quests: Object.fromEntries(c.quests.map((q) => [q.id, { name: q.name, xp: q.xpReward, objectives: Object.fromEntries(q.objectives.map((o) => [o.id, o.description])) }])),
     npcs: Object.fromEntries(c.npcs.map((n) => [n.id, { name: n.name }])),
+    ...(Object.keys(monsters).length ? { monsters } : {}),
+    ...(Object.keys(codex).length ? { codex } : {}),
     scenes,
   };
 }

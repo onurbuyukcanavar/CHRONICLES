@@ -3,9 +3,9 @@ import "server-only";
 // Her işlem kampanya sahipliğini doğrular; çapraz kampanya referansları (başka kampanyanın sahnesi/NPC'si) reddedilir.
 import { Prisma } from "@prisma/client";
 import type { z } from "zod";
-import { MONSTER_BY_KEY } from "@/engine/encounter";
 import { ApiError, notFound } from "@/server/api";
 import { db } from "@/server/db";
+import { monsterCatalog } from "@/server/codex/monsters";
 import type {
   choicesSchema, createCampaignSchema, encounterSchema, npcSchema, patchCampaignSchema, patchEncounterSchema, patchNpcSchema,
   patchQuestSchema, patchSceneSchema, questSchema, sceneSchema,
@@ -14,7 +14,7 @@ import type {
 const json = (v: unknown) => (v == null ? undefined : (v as Prisma.InputJsonValue));
 /** Json sütunu: undefined → dokunma, null → temizle (DbNull) */
 const jsonOrClear = (v: unknown) => (v === undefined ? undefined : v === null ? Prisma.DbNull : (v as Prisma.InputJsonValue));
-const LIMITS = { campaigns: 50, scenes: 120, npcs: 100, quests: 60, encounters: 60 };
+export const LIMITS = { campaigns: 50, scenes: 120, npcs: 100, quests: 60, encounters: 60 };
 
 export async function auditStudio(userId: string, action: string, entityId: string, data?: Prisma.InputJsonValue) {
   await db.auditLog.create({ data: { userId, action, entityType: "Campaign", entityId, data } });
@@ -100,7 +100,7 @@ async function touch(campaignId: string) {
 /** Stüdyo editörü için tam (DM) görünüm: sırlar dahil. Yalnızca sahibine. */
 export async function campaignDmView(userId: string, id: string) {
   const c = await getOwnedCampaign(id, userId);
-  const [scenes, npcs, quests, encounters, locations, worlds, sessions] = await Promise.all([
+  const [scenes, npcs, quests, encounters, locations, worlds, sessions, catalog, entries] = await Promise.all([
     db.scene.findMany({
       where: { campaignId: id },
       orderBy: { createdAt: "asc" },
@@ -116,8 +116,11 @@ export async function campaignDmView(userId: string, id: string) {
     c.worldId ? db.location.findMany({ where: { worldId: c.worldId }, orderBy: { name: "asc" }, select: { id: true, name: true, kind: true } }) : [],
     db.world.findMany({ where: { ownerId: userId }, orderBy: { name: "asc" }, select: { id: true, name: true } }),
     db.gameSession.findMany({ where: { campaignId: id, ownerId: userId }, orderBy: { lastPlayedAt: "desc" }, take: 10, select: { id: true, title: true, mode: true, status: true, lastPlayedAt: true, character: { select: { name: true } } } }),
+    monsterCatalog(userId),
+    db.encyclopediaEntry.findMany({ where: { ownerId: userId, OR: [{ worldId: null }, ...(c.worldId ? [{ worldId: c.worldId }] : [])] }, orderBy: { title: "asc" }, select: { id: true, title: true } }),
   ]);
-  return { campaign: c, scenes, npcs, quests, encounters, locations, worlds, sessions };
+  const monsters = catalog.map((m) => ({ key: m.key, name: m.name, cr: m.cr, xp: m.xp, homebrew: !!m.homebrew }));
+  return { campaign: c, scenes, npcs, quests, encounters, locations, worlds, sessions, monsters, entries };
 }
 
 // ─────────────────────────────── sahne ───────────────────────────────
@@ -318,9 +321,10 @@ export async function deleteQuest(userId: string, campaignId: string, questId: s
 
 // ─────────────────────────────── karşılaşma ───────────────────────────────
 
-async function writeMonsters(tx: Prisma.TransactionClient, encounterId: string, monsters: { key: string; count: number }[]) {
-  for (const m of monsters) if (!MONSTER_BY_KEY[m.key]) throw new ApiError(400, `Bilinmeyen SRD canavarı: ${m.key}`);
-  const rows = await tx.monster.findMany({ where: { key: { in: monsters.map((m) => m.key) } }, select: { id: true, key: true } });
+/** SRD canavarları ya da kullanıcının kendi homebrew canavarları; başkasının canavarı kullanılamaz. */
+async function writeMonsters(tx: Prisma.TransactionClient, userId: string, encounterId: string, monsters: { key: string; count: number }[]) {
+  const rows = await tx.monster.findMany({ where: { key: { in: monsters.map((m) => m.key) }, OR: [{ ownerId: null }, { ownerId: userId }] }, select: { id: true, key: true } });
+  for (const m of monsters) if (!rows.some((r) => r.key === m.key)) throw new ApiError(400, `Bilinmeyen canavar: ${m.key}`);
   const byKey = new Map(rows.map((r) => [r.key!, r.id]));
   await tx.encounterMonster.deleteMany({ where: { encounterId } });
   for (const m of monsters) {
@@ -338,7 +342,7 @@ export async function createEncounter(userId: string, campaignId: string, input:
   if (!monsters?.length) throw new ApiError(400, "Karşılaşmada en az bir canavar olmalı.");
   const e = await db.$transaction(async (tx) => {
     const e = await tx.encounter.create({ data: { campaignId, ...data } });
-    await writeMonsters(tx, e.id, monsters);
+    await writeMonsters(tx, userId, e.id, monsters);
     return e;
   });
   await touch(campaignId);
@@ -353,7 +357,7 @@ export async function updateEncounter(userId: string, campaignId: string, encoun
   const { monsters, ...data } = input;
   await db.$transaction(async (tx) => {
     await tx.encounter.update({ where: { id: encounterId }, data });
-    if (monsters) await writeMonsters(tx, encounterId, monsters);
+    if (monsters) await writeMonsters(tx, userId, encounterId, monsters);
   });
   await touch(campaignId);
   await auditStudio(userId, "encounter.update", encounterId, Object.keys(input));

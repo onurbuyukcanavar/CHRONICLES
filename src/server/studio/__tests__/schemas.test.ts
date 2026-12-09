@@ -10,6 +10,13 @@ describe("stüdyo şemaları", () => {
     expect(effectsSchema.safeParse([{ type: "eval", code: "x" }]).success).toBe(false);
   });
 
+  it("kodeks etkisi: yalnızca monster:/entry: referansı ve geçerli düzey", () => {
+    expect(effectsSchema.safeParse([{ type: "codex", ref: "monster:wolf", level: "heard" }, { type: "codex", ref: "entry:clx123", level: "discovered" }]).success).toBe(true);
+    expect(effectsSchema.safeParse([{ type: "codex", ref: "npc:n1", level: "heard" }]).success).toBe(false);
+    expect(effectsSchema.safeParse([{ type: "codex", ref: "monster:wolf", level: "unknown" }]).success).toBe(false);
+    expect(effectsSchema.safeParse([{ type: "codex", ref: "monster:wolf x", level: "heard" }]).success).toBe(false);
+  });
+
   it("koşulda bilinmeyen alanı reddeder", () => {
     expect(requirementSchema.safeParse({ flag: "obj:abc", quest: { id: "q", status: "active" } }).success).toBe(true);
     expect(requirementSchema.safeParse({ hack: true }).success).toBe(false);

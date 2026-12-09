@@ -3,7 +3,7 @@
 // Durum her 5 sn'de yenilenir; her müdahale sunucuda motor üzerinden uygulanır ve günlüğe yazılır.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Dices, Eye, EyeOff, Flag, Lock, MapPin, NotebookPen, Package, Radio, ScrollText, Sparkles, Swords, UserPlus, Users, Wand2 } from "lucide-react";
+import { ArrowLeft, BookMarked, Dices, Eye, EyeOff, Flag, Lock, MapPin, NotebookPen, Package, Radio, ScrollText, Sparkles, Swords, UserPlus, Users, Wand2 } from "lucide-react";
 import { Badge, Button, Input, Meter, Panel, PanelTitle, Select, Textarea, cx } from "@/components/ui";
 import { LOCATION_KIND_LABELS, LOCATION_KINDS } from "@/engine/atmosphere";
 import type { Effect } from "@/engine/gamebook";
@@ -53,6 +53,7 @@ export function LivePanel({ sessionId, initial }: { sessionId: string; initial: 
     npcs: v.npcs.map((n) => ({ id: n.id, name: n.name })),
     places: [],
     flags: (v.flags ?? []).map((f) => ({ key: f.key, label: f.key })),
+    codex: v.codex.map((c) => ({ ref: `${c.kind}:${c.id}`, name: c.name })),
   };
   const current = v.scenes.find((s) => s.id === v.session.currentSceneId);
 
@@ -164,6 +165,11 @@ export function LivePanel({ sessionId, initial }: { sessionId: string; initial: 
           <Panel className="p-4">
             <PanelTitle icon={<Sparkles size={16} />}>Olay tetikle</PanelTitle>
             <TriggerEvent busy={busy || ended} act={act} ctx={ctx} gamebook={gamebook} />
+          </Panel>
+
+          <Panel className="p-4">
+            <PanelTitle icon={<BookMarked size={16} />}>Kodeks: bilgi aç</PanelTitle>
+            <CodexReveal v={v} busy={busy || ended} act={act} />
           </Panel>
 
           <Panel className="p-4">
@@ -287,6 +293,30 @@ function TriggerEvent({ busy, act, ctx, gamebook }: { busy: boolean; act: Act; c
       <Button className="h-8 text-xs" disabled={busy || (!text.trim() && !effects.length)} onClick={async () => (await act({ type: "event", ...(text.trim() ? { text } : {}), effects })) && (setText(""), setEffects([]))}>
         <Sparkles size={12} /> Tetikle
       </Button>
+    </div>
+  );
+}
+
+const CODEX_LEVEL_TR: Record<string, string> = { unknown: "Bilinmiyor", heard: "Duyulmuş", partial: "Kısmen biliniyor", discovered: "Keşfedilmiş" };
+
+function CodexReveal({ v, busy, act }: { v: LiveView; busy: boolean; act: Act }) {
+  const [ref, setRef] = useState(v.codex[0] ? `${v.codex[0].kind}:${v.codex[0].id}` : "");
+  const [level, setLevel] = useState("heard");
+  if (!v.codex.length) return <p className="text-xs text-text-faint">Bestiary'de canavar ya da ansiklopedide kayıt yok.</p>;
+  const cur = v.codex.find((c) => `${c.kind}:${c.id}` === ref);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <Select className="h-8 min-w-40 flex-1 py-1 text-xs" value={ref} onChange={(e) => setRef(e.target.value)} aria-label="Kodeks kaydı">
+          <optgroup label="Canavarlar">{v.codex.filter((c) => c.kind === "monster").map((c) => <option key={c.id} value={`monster:${c.id}`}>{c.name} — {CODEX_LEVEL_TR[c.level]}</option>)}</optgroup>
+          <optgroup label="Ansiklopedi">{v.codex.filter((c) => c.kind === "entry").map((c) => <option key={c.id} value={`entry:${c.id}`}>{c.name} — {CODEX_LEVEL_TR[c.level]}</option>)}</optgroup>
+        </Select>
+        <Select className="h-8 w-36 py-1 text-xs" value={level} onChange={(e) => setLevel(e.target.value)} aria-label="Bilgi düzeyi">
+          <option value="heard">Duyulmuş</option><option value="partial">Kısmen biliniyor</option><option value="discovered">Keşfedilmiş</option>
+        </Select>
+        <Button variant="secondary" className="h-8 text-xs" disabled={busy || !cur} onClick={() => cur && act({ type: "codex", kind: cur.kind, id: cur.id, level })}>Aç</Button>
+      </div>
+      <p className="text-xs text-text-faint">Kahraman bir NPC'den duyduğunda ya da bir şey öğrendiğinde kaydı aç; bilgi yalnızca yükselir.</p>
     </div>
   );
 }

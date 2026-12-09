@@ -4,13 +4,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
-  Castle, Dices, Gem, Globe, Hammer, LayoutDashboard, LogOut, Menu, NotebookPen, Settings, Skull, Sparkles, Swords, Users, X,
+  BookOpen, Castle, Dices, Gem, Globe, Hammer, LayoutDashboard, LogOut, Menu, NotebookPen, Settings, Skull, Sparkles, Swords, Users, X,
   type LucideIcon,
 } from "lucide-react";
 import clsx from "clsx";
 import { NAV, NAV_GROUPS, type NavItem } from "@/lib/navigation";
 
-const ICONS: Record<string, LucideIcon> = { Castle, Dices, Gem, Globe, Hammer, LayoutDashboard, NotebookPen, Settings, Skull, Sparkles, Swords, Users };
+const ICONS: Record<string, LucideIcon> = { BookOpen, Castle, Dices, Gem, Globe, Hammer, LayoutDashboard, NotebookPen, Settings, Skull, Sparkles, Swords, Users };
 
 function NavLinks({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();

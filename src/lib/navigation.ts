@@ -18,6 +18,7 @@ export const NAV: NavItem[] = [
   { href: "/studio", label: "DM Stüdyosu", en: "Dungeon Master Studio", icon: "Castle", group: "create", phase: 4 },
   { href: "/workshop", label: "Macera Atölyesi", en: "Adventure Workshop", icon: "Hammer", group: "create", phase: 5 },
   { href: "/bestiary", label: "Bestiary", en: "Bestiary", icon: "Skull", group: "codex", phase: 1 },
+  { href: "/encyclopedia", label: "Ansiklopedi", en: "World Encyclopedia", icon: "BookOpen", group: "codex", phase: 5 },
   { href: "/spells", label: "Büyü Kitabı", en: "Spellbook", icon: "Sparkles", group: "codex", phase: 1 },
   { href: "/items", label: "Eşya Kataloğu", en: "Item Compendium", icon: "Gem", group: "codex", phase: 1 },
   { href: "/settings", label: "Ayarlar", en: "Settings", icon: "Settings", group: "system", phase: 0 },

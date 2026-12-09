@@ -162,3 +162,41 @@ aynı oturum kilidini kullanır. Her müdahale `AuditLog(live.*)` ve DM'e özel 
 oyuncuya görünen sonuçlar ayrıca oyuncu olayı olarak eklenir. AI DM oturumlarında müdahaleler `dm-directive` olarak
 kaydedilir ve AI'ya bir sonraki durum mesajında "DM MÜDAHALESİ" olarak iletilir — ek AI çağrısı yapılmaz. Yetki
 kampanya sahipliğidir; bugün oyuncu ile DM aynı hesaptır, çok oyunculu oturumda (DM ≠ oyuncu) aynı kontrol geçerli kalır.
+
+### 28. Kendi canavarlar veritabanında, SRD canavarları kodda; motor `MonsterLookup` alır
+SRD canavarları sürümlü içerik olarak kodda kalır; kullanıcı canavarları `Monster` tablosunda sahibine bağlıdır
+(`hb-<12hex>` anahtarı, SRD anahtarlarıyla çakışmaz). Savaş motoru sabit sözlük yerine `MonsterLookup` parametresi
+alır; sunucu her istekte SRD + kullanıcının canavarlarını birleştirir. Kampanya derlenirken kullanılan kendi canavarlar
+modüle gömülür, böylece oyun sırasında canavar silinse bile oturum bozulmaz. Doğrulayıcı yalnızca standart zarları
+(d4–d20) kabul eder ve MO'dan XP'yi tablodan türetir; istemcinin gönderdiği XP'ye güvenilmez.
+
+### 29. Kodeks keşfi oturum başına, karakterde birleştirilir, yalnızca yükselir
+Keşif harita keşfiyle aynı modeli izler (ADR 20): `Discovery` satırları oturuma aittir, karakter görünümü tüm
+oturumlarının en yüksek düzeyini alır. Düzey geri gitmez (düşürme denemesi 409). Açma yolları — sahne etkisi, AI
+`reveal_lore`, Canlı DM — tek fonksiyondan geçer ve oyuncuya "Bestiary: X" / "Ansiklopedi: X" olayı yazar. Ayıklama
+sunucuda yapılır; düzeyin açmadığı alanlar ve DM sırrı istemciye hiç gönderilmez.
+
+### 30. Tek lore deposu: `EncyclopediaEntry`
+12 kategori (bölge, şehir, krallık, halk, ırk, din, örgüt, önemli kişi, tarihsel olay, mitolojik varlık, efsane,
+siyasi yapı) tek tablo + kategori
+sütunuyla tutulur; içerik düzey başına ayrı sütunlardadır (özet → Duyulmuş, içerik → Kısmen, derin bilgi → Keşfedilmiş,
+`secretContent` → yalnızca DM). Hiç kullanılmamış `Faction`, `People`, `WorldHistoryEvent`, `StoryNode`,
+`StoryEdge` tabloları kaldırıldı: dallanan hikâye zaten `Scene`/`SceneChoice`/`ChoiceOutcome` ile ifade ediliyor
+(ADR 24) ve ikinci bir grafik modeli iki doğruluk kaynağı yaratırdı.
+
+### 31. Atölye önerileri taslaktır; AI yalnızca açık istekle ve tek çağrıyla çalışır
+AI çıktısı doğrudan kampanyaya yazılmaz: `WorkshopDraft` (pending/accepted/rejected) olarak saklanır, DM önizler,
+düzenler, öğe seçer. Her üretim tek araç çağrısıdır (serbest metin ayrıştırma yok), geçersiz yanıt bir kez yeniden
+denenir, saatte 30 taslak sınırı vardır; otomatik/arka plan AI çağrısı yoktur. Kabulde yük istemciden geldiği için
+yeniden doğrulanır ve `preflight` sınırları/canavar anahtarlarını önceden kontrol eder — çok öğeli kabul yarım kalmaz.
+Uygulama Stüdyo servisleri üzerinden yapılır (aynı sahiplik kontrolleri ve denetim kaydı: `workshop.*` + varlık kayıtları).
+
+### 32. Doğrulama raporu yalnızca kural motorundan
+Rapor (`analyzeModule`) derlenmiş oyun kitabı modülü üzerinde çalışır: oyunda kullanılacak yapı neyse denetlenen de
+odur. Tutarsızlık *incelemesi* (anlatı düzeyi) isteğe bağlı bir AI önerisidir ve rapordan ayrıdır; rapor AI olmadan
+her zaman üretilir ve "oynanabilir" kararı yalnızca hatalara bağlıdır.
+
+### 33. zod 4: isteğe bağlı anahtarlı kayıtlar için `z.partialRecord`
+zod 4'te `z.record(z.enum([...]), …)` tüm enum anahtarlarını zorunlu kılar. Hız gibi isteğe bağlı anahtarlı alanlarda
+`z.partialRecord` kullanılır. Prisma `Json?` alanları güncellemede boşaltılırken `Prisma.DbNull` yazılır
+(`undefined` alanı değiştirmez).

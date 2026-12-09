@@ -51,7 +51,7 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
 - **Phase 2 — Solo Macera (Hazır Macera + AI DM), yerel model desteği ve Macera Günlüğü:** tamamlandı
 - **Phase 3 — Dünya & Atmosfer:** tamamlandı (Dünya Kütüphanesi, harita düzenleyici, keşif ve sis perdesi, atmosfer motoru, üretken ses)
 - **Phase 4 — DM Stüdyosu:** tamamlandı (Kampanya Oluşturucu, sahne grafiği ve Sahne Düzenleyici, koşullu geçişler ve olaylar, NPC/Görev yöneticileri, Karşılaşma Oluşturucu, Canlı DM Kontrolü)
-- Phase 5: yol haritası sayfasında listelenir (Macera Atölyesi — dallanan hikâye düzenleyicisi)
+- **Phase 5 — Macera Atölyesi & Ansiklopedi:** tamamlandı (AI önerileri önizle/düzenle/kabul et, dallanan A/B/C/D kararlar, doğrulama raporu, kendi canavarların, kodeks keşif düzeyleri, Dünya Ansiklopedisi, büyü ve eşya filtreleri)
 
 ## Dünyalar, harita ve atmosfer
 
@@ -92,6 +92,29 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
   olay tetikle, haritaya yeni yer ekle, bayrak kur (hazır macera) ya da AI DM'e talimat ver, macerayı bitir ve gizli
   notlar tut. Her müdahale motor üzerinden uygulanır, oturum günlüğüne ve denetim kaydına yazılır; oyuncu ekranı
   kendiliğinden yenilenir.
+
+## Macera Atölyesi ve Ansiklopedi
+
+- **Macera Atölyesi** (`/workshop` ve kampanyada *Atölye (AI)* sekmesi): macera fikri, ana hikâye, NPC, yan görev,
+  karşılaşma, gizli sırlar, diyalog, alternatif yollar, farklı sonlar, sahne açıklaması ve tutarsızlık incelemesi
+  önerileri. AI **yalnızca DM "Öneri üret"e bastığında** ve tek bir araç çağrısıyla çalışır; sonuç bir *taslak* olarak
+  gelir. DM önizler, alanları düzenler, öğeleri tek tek seçer, kabul eder ya da reddeder — **hiçbir şey kendiliğinden
+  eklenmez**. Kabulde sunucu öneriyi yeniden doğrular (bilinmeyen canavar, sınırlar…); geçersizse hiçbir şey eklenmez.
+  AI anahtarı yoksa atölye kapanır, diğer her şey AI'sız çalışır.
+- **Dallanan kararlar:** sahne düzenleyicisinde *Hızlı karar (A/B/C/D)* 2–4 seçenek ve her biri için yeni sahne
+  oluşturur; seçenekler düz ya da zar kontrollü (başarı → yeni sahne) olabilir. Grafik, düğüm düzenleyicinin temelidir.
+- **Doğrulama raporu** (*Doğrulama* sekmesi): kırık bağlantı, ulaşılamayan/çıkmaz sahne, kapalı döngü, eksik son,
+  bilinmeyen görev/NPC/canavar, sahneye yerleşmemiş NPC, karşılaşma zorluğu, ödül ve hasarın önerilen seviyeyle uyumu; tamamen kural
+  motoruyla hesaplanır (AI yok). Oynanabilir kampanya tek tıkla *Oyna / test et* ile Solo'da açılır.
+- **Bestiary:** SRD 5.2 canavarları + kendi canavarların (stat bloğu düzenleyici, zar notasyonu ve MO doğrulaması);
+  kendi canavarların karşılaşma oluşturucuda ve oyunda SRD canavarları gibi kullanılır. İsteğe bağlı AI canavar önerisi.
+- **Kodeks keşif düzeyleri:** *Bilinmiyor → Duyulmuş → Kısmen biliniyor → Keşfedilmiş*. Sahne etkisi, Canlı DM ya da
+  AI DM (`reveal_lore`) bilgi açar; düzey yalnızca yükselir. Oyuncu yalnızca bildiğini görür, DM her şeyi.
+- **Dünya Ansiklopedisi** (`/encyclopedia`): bölgeler, şehirler, krallıklar, halklar, ırklar, dinler, örgütler,
+  önemli kişiler, tarihsel olaylar, mitolojik varlıklar, efsaneler ve siyasi yapılar — 12 kategori; arama, favoriler, düzey başına içerik (özet / içerik /
+  derin bilgi) ve oyuncuya asla gitmeyen DM sırrı.
+- **Büyü Kitabı / Eşya Kataloğu:** seviye, okul, sınıf, konsantrasyon/ritüel, karakterin bildikleri (hazırlananlar
+  vurgulu), eşya grubu, nadirlik ve favori filtreleri.
 
 ### Serbest Macera (AI DM) nasıl çalışır?
 

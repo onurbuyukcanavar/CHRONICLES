@@ -60,13 +60,15 @@ export interface EffectCtx {
   quests: { id: string; name: string; objectives: { id: string; description: string }[] }[];
   npcs: { id: string; name: string }[];
   places: { id: string; name: string }[];
+  /** Kodeks: açılabilecek canavarlar ve ansiklopedi kayıtları */
+  codex?: { ref: string; name: string }[];
   /** Hazır macera modunda kullanılabilecek bayrak önerileri (ör. nesne bulundu) */
   flags?: { key: string; label: string }[];
 }
 
 const EFFECT_LABELS: Record<Effect["type"], string> = {
   item: "Eşya ver", gold: "Altın", xp: "XP ver", damage: "Hasar", heal: "İyileştir", condition: "Durum", flag: "Bayrak kur",
-  journal: "Günlük girdisi", rest: "Dinlenme", reveal: "Haritada aç", quest: "Görev durumu", objective: "Görev hedefi", attitude: "NPC tutumu",
+  journal: "Günlük girdisi", rest: "Dinlenme", reveal: "Haritada aç", quest: "Görev durumu", objective: "Görev hedefi", attitude: "NPC tutumu", codex: "Kodeks aç",
 };
 
 function defaultEffect(type: Effect["type"], ctx: EffectCtx): Effect {
@@ -84,6 +86,7 @@ function defaultEffect(type: Effect["type"], ctx: EffectCtx): Effect {
     case "quest": return { type, quest: ctx.quests[0]?.id ?? "", status: "active" };
     case "objective": return { type, quest: ctx.quests[0]?.id ?? "", objective: ctx.quests[0]?.objectives[0]?.id ?? "" };
     case "attitude": return { type, npc: ctx.npcs[0]?.id ?? "", delta: 10 };
+    case "codex": return { type, ref: ctx.codex?.[0]?.ref ?? "", level: "heard" };
   }
 }
 
@@ -93,7 +96,7 @@ export function EffectsEditor({ value, onChange, ctx, allowFlags = true }: { val
   const set = (i: number, e: Effect) => onChange(value.map((x, j) => (j === i ? e : x)));
   const available: Record<Effect["type"], boolean> = {
     item: true, gold: true, xp: true, damage: true, heal: true, condition: true, journal: true, rest: true,
-    flag: allowFlags, quest: ctx.quests.length > 0, objective: ctx.quests.some((q) => q.objectives.length > 0), attitude: ctx.npcs.length > 0, reveal: ctx.places.length > 0,
+    flag: allowFlags, quest: ctx.quests.length > 0, objective: ctx.quests.some((q) => q.objectives.length > 0), attitude: ctx.npcs.length > 0, reveal: ctx.places.length > 0, codex: (ctx.codex?.length ?? 0) > 0,
   };
   const types = (Object.keys(EFFECT_LABELS) as Effect["type"][]).filter((t) => available[t]);
   return (
@@ -162,6 +165,17 @@ function EffectFields({ e, set, ctx }: { e: Effect; set: (e: Effect) => void; ct
         <>
           <Input className={cx(sm, "w-40")} list="studio-flags" value={e.flag} onChange={(ev) => set({ ...e, flag: ev.target.value.replace(/\s+/g, "-") })} placeholder="bayrak-adi" aria-label="Bayrak" />
           <FlagList ctx={ctx} />
+        </>
+      );
+    case "codex":
+      return (
+        <>
+          <Select className={cx(sm, "w-48")} value={e.ref} onChange={(ev) => set({ ...e, ref: ev.target.value })} aria-label="Kodeks kaydı">
+            {(ctx.codex ?? []).map((c) => <option key={c.ref} value={c.ref}>{c.name}</option>)}
+          </Select>
+          <Select className={cx(sm, "w-36")} value={e.level} onChange={(ev) => set({ ...e, level: ev.target.value as "heard" })} aria-label="Bilgi düzeyi">
+            <option value="heard">Duyulmuş</option><option value="partial">Kısmen biliniyor</option><option value="discovered">Keşfedilmiş</option>
+          </Select>
         </>
       );
     case "journal":

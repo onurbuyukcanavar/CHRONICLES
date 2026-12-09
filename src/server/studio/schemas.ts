@@ -25,6 +25,7 @@ export const effectSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("quest"), quest: id, status: z.enum(["active", "completed", "failed"]) }),
   z.object({ type: z.literal("objective"), quest: id, objective: id }),
   z.object({ type: z.literal("attitude"), npc: id, delta: z.number().int().min(-100).max(100).refine((v) => v !== 0, "0 olamaz") }),
+  z.object({ type: z.literal("codex"), ref: z.string().max(80).regex(/^(monster|entry):[\w-]+$/, "Geçersiz kodeks kaydı"), level: z.enum(["heard", "partial", "discovered"]) }),
 ]);
 export const effectsSchema = z.array(effectSchema).max(12);
 
@@ -59,6 +60,8 @@ export const campaignFields = {
   turningPoints: text(4000),
   secrets: text(6000),
   tone: text(40),
+  genre: text(60),
+  theme: text(200),
   difficulty: z.enum(["story", "normal", "hard"]).optional(),
   recommendedLevel: z.number().int().min(1).max(20).optional(),
   worldId: id.nullable().optional(),
@@ -146,7 +149,7 @@ export const choicesSchema = z.object({ choices: z.array(choiceSchema).max(12) }
 export const npcSchema = z
   .object({
     name: z.string().trim().min(1).max(80),
-    species: text(60), age: text(40), appearance: text(1000), occupation: text(80), personality: text(1000), speechStyle: text(500),
+    species: text(60), age: text(40), appearance: text(1000), occupation: text(80), personality: text(1000), speechStyle: text(500), dialogue: text(3000),
     motivation: text(1000), goal: text(1000), fear: text(500), secrets: text(2000), backstory: text(3000), knowledge: text(2000),
     inventoryNotes: text(1000), attitudeNotes: text(1000),
     defaultAttitude: z.enum(["hostile", "unfriendly", "neutral", "friendly", "helpful"]).optional(),

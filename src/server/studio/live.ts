@@ -9,7 +9,7 @@ import type { PublicEvent } from "@/ai/loop";
 import { ARMOR, GEAR, WEAPONS } from "@/content/srd/equipment";
 import { LOCATION_KINDS } from "@/engine/atmosphere";
 import { rollNotation } from "@/engine/dice";
-import { MAX_MONSTERS_PER_ENCOUNTER, MONSTER_BY_KEY } from "@/engine/encounter";
+import { MAX_MONSTERS_PER_ENCOUNTER } from "@/engine/encounter";
 import { initialState, sceneById, type GamebookState } from "@/engine/gamebook";
 import { attitudeOf, ATTITUDE_LABELS, baseAttitude } from "@/engine/npc";
 import { ApiError, notFound } from "@/server/api";
@@ -25,6 +25,9 @@ import { createLocation } from "@/server/world/service";
 import { changeAttitude, completeObjective, QUEST_STATUS_LABELS, sessionQuestStatuses, setQuestStatus } from "./progress";
 import { effectsSchema } from "./schemas";
 import { createNpc } from "./service";
+import { codexEvents, revealCodex, sessionKnowledge } from "@/server/codex/discovery";
+import { monsterCatalog } from "@/server/codex/monsters";
+import { CODEX_LEVEL_LABELS } from "@/engine/codex";
 
 const id = z.string().min(1).max(40);
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -47,6 +50,7 @@ export const liveActionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("dm_note"), text: text(2000) }),
   z.object({ type: z.literal("flag"), flag: z.string().trim().min(1).max(60).regex(/^[\p{L}\p{N}_:.-]+$/u), value: z.boolean() }),
   z.object({ type: z.literal("directive"), text: text(1000) }),
+  z.object({ type: z.literal("codex"), kind: z.enum(["monster", "entry"]), id: text(60), level: z.enum(["heard", "partial", "discovered"]) }),
   z.object({ type: z.literal("end"), kind: z.enum(["victory", "defeat", "neutral"]), title: text(80) }),
 ]);
 export type LiveAction = z.infer<typeof liveActionSchema>;
@@ -65,7 +69,7 @@ async function loadLive(userId: string, sessionId: string) {
 
 export async function liveView(userId: string, sessionId: string) {
   const { session, campaign, characterId } = await loadLive(userId, sessionId);
-  const [character, combat, scenes, npcs, quests, encounters, progress, relations, events, discoveries, locations] = await Promise.all([
+  const [character, combat, scenes, npcs, quests, encounters, progress, relations, events, discoveries, locations, monsters, entries, known] = await Promise.all([
     getOwnedCharacter(characterId, session.ownerId),
     loadCombat(sessionId),
     db.scene.findMany({ where: { campaignId: campaign.id }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, description: true, dmNotes: true, hiddenInfo: true, possibleEvents: true, successConditions: true, failureConditions: true, endingKind: true, location: { select: { name: true } }, npcs: { select: { npcId: true } } } }),
@@ -77,7 +81,11 @@ export async function liveView(userId: string, sessionId: string) {
     db.storyEvent.findMany({ where: { gameSessionId: sessionId }, orderBy: { createdAt: "desc" }, take: 60 }),
     db.discovery.count({ where: { gameSessionId: sessionId } }),
     session.worldId ? db.location.count({ where: { worldId: session.worldId } }) : 0,
+    monsterCatalog(userId),
+    db.encyclopediaEntry.findMany({ where: { ownerId: userId, OR: [{ worldId: null }, ...(session.worldId ? [{ worldId: session.worldId }] : [])] }, orderBy: { title: "asc" }, select: { id: true, title: true, category: true } }),
+    sessionKnowledge(sessionId),
   ]);
+  const knownMap = new Map(known.map((k) => [`${k.kind}:${k.id}`, k.level]));
   const state = session.mode === "gamebook" ? (session.flags as unknown as GamebookState | null) : null;
   const sceneJson = (session.scene ?? {}) as { title?: string; npcs?: PresentNpc[] };
   const rel = new Map(relations.map((r) => [r.npcId, r.attitude]));
@@ -106,6 +114,10 @@ export async function liveView(userId: string, sessionId: string) {
     }),
     encounters: encounters.map((e) => ({ id: e.id, name: e.name, monsters: e.monsters.map((m) => `${m.count}× ${m.monster.name}`).join(", ") })),
     log: events.map((e) => ({ id: e.id, type: e.type, visibility: e.visibility, summary: e.summary, text: (e.payload as { text?: string; detail?: string } | null)?.text ?? (e.payload as { detail?: string } | null)?.detail ?? null, at: e.createdAt })),
+    codex: [
+      ...monsters.map((m) => ({ kind: "monster" as const, id: m.key, name: m.name, level: knownMap.get(`monster:${m.key}`) ?? "unknown" })),
+      ...entries.map((e) => ({ kind: "entry" as const, id: e.id, name: e.title, level: knownMap.get(`entry:${e.id}`) ?? "unknown" })),
+    ],
     items: [...WEAPONS, ...ARMOR, ...GEAR].map((i) => ({ key: i.key, name: i.name })).sort((x, y) => x.name.localeCompare(y.name, "tr")),
   };
 }
@@ -231,7 +243,7 @@ async function apply(l: Loaded, a: LiveAction): Promise<string> {
     case "start_combat": {
       const enc = await inCampaign(await db.encounter.findFirst({ where: { id: a.encounterId, campaignId: l.campaign.id }, include: { monsters: { include: { monster: true } } } }), "Karşılaşma");
       if (await loadCombat(sid)) throw new ApiError(409, "Zaten bir savaş sürüyor.");
-      const monsters = enc.monsters.filter((m) => m.monster.key && MONSTER_BY_KEY[m.monster.key]).map((m) => ({ key: m.monster.key!, count: m.count }));
+      const monsters = enc.monsters.filter((m) => m.monster.key).map((m) => ({ key: m.monster.key!, count: m.count }));
       if (!monsters.length || monsters.reduce((s, m) => s + m.count, 0) > MAX_MONSTERS_PER_ENCOUNTER) throw new ApiError(409, "Karşılaşmadaki canavarlar geçersiz.");
       const r = await gamebookRunner(l);
       if (r) {
@@ -323,6 +335,17 @@ async function apply(l: Loaded, a: LiveAction): Promise<string> {
     }
     case "dm_note":
       return `Not: ${a.text}`;
+    case "codex": {
+      let name: string | undefined;
+      if (a.kind === "monster") name = (await monsterCatalog(l.campaign.ownerId)).find((m) => m.key === a.id)?.name;
+      else name = (await db.encyclopediaEntry.findFirst({ where: { id: a.id, ownerId: l.campaign.ownerId, OR: [{ worldId: null }, ...(l.session.worldId ? [{ worldId: l.session.worldId }] : [])] }, select: { title: true } }))?.title;
+      if (!name) throw notFound(a.kind === "monster" ? "Canavar" : "Ansiklopedi kaydı");
+      const changed = await revealCodex(sid, [{ kind: a.kind, id: a.id, name, level: a.level }]);
+      if (!changed.length) throw new ApiError(409, `"${name}" zaten bu düzeyde ya da daha iyi biliniyor.`);
+      for (const ev of codexEvents(changed)) await playerEvent(sid, ev);
+      await directive(l, `Oyuncu artık "${name}" hakkında bilgi sahibi (${CODEX_LEVEL_LABELS[a.level]}).`);
+      return `Kodeks: ${name} → ${CODEX_LEVEL_LABELS[a.level]}`;
+    }
     case "flag": {
       const r = await gamebookRunner(l);
       if (!r) throw new ApiError(409, "Bayraklar yalnızca hazır macera modunda kullanılır.");

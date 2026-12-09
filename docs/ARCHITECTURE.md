@@ -37,9 +37,11 @@ bu yüzden hem sunucuda (yetkili hesap) hem istemcide (anlık önizleme) aynı k
 | `spellcasting.ts` | Yuva tabloları (tam/yarım/anlaşma), harcama/yenileme, büyü zarı ölçekleme. |
 | `atmosphere.ts` | Sahne parametrelerinin normalleştirilmesi, görsel tema (palet, vinyet, parçacık, şimşek, titreşim) ve ses profili türetme. |
 | `map.ts` | Keşif düzeyleri (geri gitmez), oyuncu harita görünümü (sis perdesi, sır/gizli bağlantı ayıklama), koordinat sınırlama. |
-| `encounter.ts` | SRD canavar örnekleme, inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si, SRD 5.2 XP bütçesiyle karşılaşma zorluğu. |
+| `encounter.ts` | Canavar örnekleme (`MonsterLookup`: SRD + kendi canavarlar), inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si, SRD 5.2 XP bütçesiyle karşılaşma zorluğu. |
 | `gamebook.ts` | Oyun kitabı modülü: seçimler, koşullar (bayrak/eşya/altın/sınıf/görev durumu), etkiler, koşullu olaylar (tetikleyiciler), modül doğrulayıcısı. |
 | `npc.ts` | NPC tutumu: varsayılan tutumdan başlangıç değeri, -100..100 sınırlama, değerden etiket. |
+| `codex.ts` | Kodeks keşif düzeyleri (yalnızca yükselir), oyuncu canavar/ansiklopedi görünümü (düzeye göre alan ayıklama), kendi canavar doğrulayıcısı (standart zar notasyonu, MO/XP). |
+| `analysis.ts` | Kampanya doğrulama raporu: grafik analizi (ulaşılabilirlik, çıkmaz, sonsuz döngü, son), referanslar, karşılaşma zorluğu ve seviye uyumu. |
 
 Testler `src/engine/__tests__` ve `src/ai/__tests__` altında; `sequenceRng` ile zar sonuçları sabitlenir,
 tur döngüsü sahte model ile test edilir.
@@ -142,6 +144,25 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
   `AuditLog(live.*)` olarak yazılır. DM'in başlattığı savaş hazır macerada `__dm` seçim kimliğiyle izlenir (yenilgi
   macerayı bitirmez). Kampanya oturumlarında oyuncu ekranı boştayken 6 sn'de bir yenilenir.
 
+## Macera Atölyesi & Ansiklopedi (Phase 5)
+
+- **Atölye** (`src/server/workshop`): `WorkshopDraft` tablosu (tür, durum, kampanya/hedef, model, yük). Üretim =
+  tek araç çağrısı (`oneri_<tür>`), zod ile ayrıştırılır, geçersizse bir kez yeniden denenir; saatte 30 taslak sınırı.
+  Kampanya bağlamı (`campaignContext`) kırpılmış metin olarak eklenir. Kabulde yük yeniden doğrulanır, `preflight`
+  sınırları ve canavar anahtarlarını önceden denetler, ardından Stüdyo servisleri (`createNpc`, `createScene`…) çağrılır;
+  böylece kurallar elle oluşturmayla aynıdır. Dallanma `applyBranches`: sahneler grafikte boş yere yerleşir, seçimler
+  tek transaction'da yazılır. AI'sız `quickBranch` aynı yolu kullanır.
+- **Doğrulama raporu:** `campaignReport` derlenmiş modülü `analyzeModule`'e verir; sahne adları ve yerleşmemiş NPC'ler
+  eklenir. Yalnızca kural motoru.
+- **Canavarlar:** SRD canavarları koddan (`MONSTER_BY_KEY`), kendi canavarlar `Monster` tablosundan (`ownerId`,
+  anahtar `hb-<12hex>`). `monsterCatalog` / `monsterLookup(userId)` ikisini birleştirir; savaş motoru lookup'ı
+  parametre alır, derleyici kampanyada kullanılan kendi canavarları modüle gömer.
+- **Kodeks:** keşifler `Discovery` tablosunda oturum başına (`monster:<key>` / `entry:<id>`), karakter görünümünde
+  birleştirilir; `codex` etkisi, `reveal_lore` AI aracı ve Canlı DM `codex` eylemi aynı `revealCodex` fonksiyonunu
+  kullanır. Oyuncu görünümü sunucuda `codex.ts` ile ayıklanır: düzeyin açmadığı alanlar ve `secretContent` istemciye
+  gitmez. `EncyclopediaEntry` tek lore deposudur (kategori, dünya/kampanya, etiketler, düzey başına içerik).
+- **Favoriler:** `Favorite(userId, kind, key)` — canavar, büyü, eşya, ansiklopedi kaydı.
+
 ## Sunucu ve güvenlik
 
 - **Kimlik:** bcrypt parola özeti; veritabanı oturumu; çerezde rastgele jeton, DB'de yalnızca SHA-256 özeti (`httpOnly`, `sameSite=lax`).
@@ -160,7 +181,9 @@ Karakter dev bir JSON değil: yetenekler, sınıflar, özellikler, yeterlilikler
 yuvalar ve durumlar ayrı tablolardadır. Oyun oturumu (`GameSession`), AI geçmişi (`DmMessage`),
 savaş (`CombatSession`/`Combatant`), motor olayları (`StoryEvent type=engine`), AI hafızası (`MemoryRecord`)
 ve oyuncu günlüğü (`JournalEntry`) Phase 2'de; dünya tabloları Phase 3'te; kampanya, sahne, seçim/sonuç, NPC,
-görev ilerlemesi ve karşılaşma tabloları Phase 4'te kullanılmaya başlandı. `StoryNode`/`StoryEdge` Phase 5 içindir.
+görev ilerlemesi ve karşılaşma tabloları Phase 4'te; kendi canavarlar, kodeks keşifleri, ansiklopedi, favoriler ve
+atölye taslakları Phase 5'te kullanılmaya başlandı. Kullanılmayan `StoryNode`/`StoryEdge`/`Faction`/`People`/
+`WorldHistoryEvent` tabloları kaldırıldı (bkz. ADR 30).
 
 ## Arayüz
 

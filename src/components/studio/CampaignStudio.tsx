@@ -3,29 +3,33 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, Globe2, Network, Plus, Radio, Rocket, Save, ScrollText, Swords, Trash2, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowLeft, BookOpen, CheckCircle2, ClipboardCheck, Globe2, Network, Plus, Radio, Rocket, Save, ScrollText, Sparkles, Swords, Trash2, UserRound } from "lucide-react";
 import { Badge, Button, ButtonLink, Field, Input, Select, Textarea, cx } from "@/components/ui";
 import type { Effect } from "@/engine/gamebook";
 import { EncounterBuilder, NpcManager, QuestManager } from "./Managers";
 import { SceneEditor } from "./SceneEditor";
+import { ReportPanel } from "./ReportPanel";
+import { WorkshopPanel } from "./Workshop";
 import { defaultPos, SceneGraph, type GraphScene } from "./SceneGraph";
 import { api, ErrorBox, useRun, type EffectCtx } from "./shared";
 import type { StudioView } from "./types";
 
-type Tab = "overview" | "scenes" | "npcs" | "quests" | "encounters" | "sessions";
+export type Tab = "overview" | "scenes" | "npcs" | "quests" | "encounters" | "workshop" | "report" | "sessions";
 const TABS: { key: Tab; label: string; icon: React.ReactNode }[] = [
   { key: "overview", label: "Kampanya", icon: <BookOpen size={14} /> },
   { key: "scenes", label: "Sahneler", icon: <Network size={14} /> },
   { key: "npcs", label: "NPC'ler", icon: <UserRound size={14} /> },
   { key: "quests", label: "Görevler", icon: <ScrollText size={14} /> },
   { key: "encounters", label: "Karşılaşmalar", icon: <Swords size={14} /> },
+  { key: "workshop", label: "Atölye (AI)", icon: <Sparkles size={14} /> },
+  { key: "report", label: "Doğrulama", icon: <ClipboardCheck size={14} /> },
   { key: "sessions", label: "Oturumlar", icon: <Radio size={14} /> },
 ];
 
 const asEffects = (v: unknown): Effect[] => (Array.isArray(v) ? (v as Effect[]) : []);
 
-export function CampaignStudio({ view }: { view: StudioView }) {
-  const [tab, setTab] = useState<Tab>("scenes");
+export function CampaignStudio({ view, initialTab = "scenes" }: { view: StudioView; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const c = view.campaign;
   const valid = view.errors.length === 0;
   const counts: Partial<Record<Tab, number>> = { scenes: view.scenes.length, npcs: view.npcs.length, quests: view.quests.length, encounters: view.encounters.length, sessions: view.sessions.length };
@@ -62,6 +66,8 @@ export function CampaignStudio({ view }: { view: StudioView }) {
       {tab === "npcs" && <NpcManager view={view} />}
       {tab === "quests" && <QuestManager view={view} />}
       {tab === "encounters" && <EncounterBuilder view={view} />}
+      {tab === "workshop" && <WorkshopPanel view={view} />}
+      {tab === "report" && <ReportPanel view={view} onJump={() => setTab("scenes")} />}
       {tab === "sessions" && <SessionsTab view={view} />}
     </div>
   );
@@ -103,7 +109,7 @@ function CampaignForm({ view }: { view: StudioView }) {
   const c = view.campaign;
   const { busy, error, run } = useRun();
   const [f, setF] = useState({
-    name: c.name, tone: c.tone ?? "", difficulty: c.difficulty, recommendedLevel: c.recommendedLevel, worldId: c.worldId ?? "",
+    name: c.name, tone: c.tone ?? "", genre: c.genre ?? "", theme: c.theme ?? "", difficulty: c.difficulty, recommendedLevel: c.recommendedLevel, worldId: c.worldId ?? "",
     ...Object.fromEntries(CAMPAIGN_TEXT.map((t) => [t.key, (c[t.key] as string | null) ?? ""])),
   } as Record<string, string | number>);
   const endings = view.scenes.filter((s) => s.endingKind);
@@ -114,7 +120,7 @@ function CampaignForm({ view }: { view: StudioView }) {
       e.preventDefault();
       if (f.worldId !== (c.worldId ?? "") && c.worldId && !confirm("Dünyayı değiştirmek sahne ve NPC mekân bağlantılarını temizler. Devam?")) return;
       run(() => api(`/api/studio/campaigns/${c.id}`, "PATCH", {
-        name: f.name, tone: String(f.tone).trim() || null, difficulty: f.difficulty, recommendedLevel: Number(f.recommendedLevel), worldId: f.worldId || null,
+        name: f.name, tone: String(f.tone).trim() || null, genre: String(f.genre).trim() || null, theme: String(f.theme).trim() || null, difficulty: f.difficulty, recommendedLevel: Number(f.recommendedLevel), worldId: f.worldId || null,
         ...Object.fromEntries(CAMPAIGN_TEXT.map((t) => [t.key, String(f[t.key]).trim() || null])),
       }));
     }}>
@@ -126,7 +132,9 @@ function CampaignForm({ view }: { view: StudioView }) {
         <Field label="Dünya" className="sm:col-span-2" hint="Mekânlar, harita ve keşif bu dünyadan gelir">
           <Select value={String(f.worldId)} onChange={(e) => setF({ ...f, worldId: e.target.value })}><option value="">— dünya yok —</option>{view.worlds.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select>
         </Field>
-        <Field label="Ton" className="sm:col-span-2"><Input value={String(f.tone)} maxLength={40} placeholder="karanlık, gizemli…" onChange={(e) => setF({ ...f, tone: e.target.value })} /></Field>
+        <Field label="Atmosfer / ton" className="sm:col-span-2"><Input value={String(f.tone)} maxLength={40} placeholder="karanlık, gizemli…" onChange={(e) => setF({ ...f, tone: e.target.value })} /></Field>
+        <Field label="Tür" className="sm:col-span-2"><Input value={String(f.genre)} maxLength={60} placeholder="gizem, korku, keşif, siyasi entrika…" onChange={(e) => setF({ ...f, genre: e.target.value })} /></Field>
+        <Field label="Hikâye teması" className="sm:col-span-2"><Input value={String(f.theme)} maxLength={200} placeholder="ihanet, kurtuluşun bedeli…" onChange={(e) => setF({ ...f, theme: e.target.value })} /></Field>
       </div>
       <div className="grid gap-3 md:grid-cols-2">
         {CAMPAIGN_TEXT.map((t) => (
@@ -190,6 +198,10 @@ function ScenesTab({ view }: { view: StudioView }) {
       npcs: view.npcs.map((n) => ({ id: n.id, name: n.name })),
       places: view.locations.map((l) => ({ id: l.id, name: l.name })),
       flags: [...flags].map(([key, label]) => ({ key, label })),
+      codex: [
+        ...view.monsters.map((m) => ({ ref: `monster:${m.key}`, name: `Canavar: ${m.name}` })),
+        ...view.entries.map((e) => ({ ref: `entry:${e.id}`, name: `Ansiklopedi: ${e.title}` })),
+      ],
     };
   }, [view]);
 
@@ -210,8 +222,41 @@ function ScenesTab({ view }: { view: StudioView }) {
       </div>
       <ErrorBox error={error} />
       <SceneGraph scenes={graph} selected={selected} onSelect={setSelected} onMove={(id, x, y) => run(() => api(`${base}/scenes/${id}`, "PATCH", { nodeX: x, nodeY: y }), false)} />
+      {scene && !scene.endingKind && <QuickBranch campaignId={view.campaign.id} scene={scene} />}
       {scene && <div className="rounded-lg border border-line p-4"><SceneEditor key={`${scene.id}-${view.campaign.updatedAt}`} view={view} scene={scene} ctx={ctx} onDeleted={() => setSelected(null)} /></div>}
     </div>
+  );
+}
+
+/** Hızlı karar (A/B/C/D): seçili sahneden yeni sahnelere dallanan seçimler — motor/servis üzerinden, AI'sız. */
+function QuickBranch({ campaignId, scene }: { campaignId: string; scene: StudioView["scenes"][number] }) {
+  const { busy, error, run } = useRun();
+  const [open, setOpen] = useState(false);
+  const [rows, setRows] = useState([{ label: "", sceneName: "" }, { label: "", sceneName: "" }]);
+  const letters = "ABCD";
+  const ok = rows.every((r) => r.label.trim() && r.sceneName.trim());
+  if (!open) return <Button variant="ghost" className="h-8 text-xs" onClick={() => setOpen(true)}><Network size={13} /> “{scene.name}” için hızlı karar (A/B/C/D)</Button>;
+  return (
+    <form className="space-y-2 rounded-lg border border-gold/40 p-3" onSubmit={(e) => {
+      e.preventDefault();
+      run(async () => { await api(`/api/studio/campaigns/${campaignId}/branch`, "POST", { sceneId: scene.id, options: rows }); setOpen(false); setRows([{ label: "", sceneName: "" }, { label: "", sceneName: "" }]); });
+    }}>
+      <p className="text-sm text-parchment">“{scene.name}” sahnesinde bir karar: her seçenek yeni bir sahneye bağlanır. Sahneleri sonra doldur ya da Atölye'den AI ile yazdır.</p>
+      {rows.map((r, i) => (
+        <div key={i} className="flex flex-wrap items-center gap-2">
+          <span className="w-5 font-display text-gold">{letters[i]}</span>
+          <Input className="h-8 min-w-40 flex-1 py-1 text-sm" value={r.label} maxLength={120} placeholder="Seçenek metni (ör. Köprüyü yak)" onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} aria-label={`Seçenek ${letters[i]}`} />
+          <Input className="h-8 w-48 py-1 text-sm" value={r.sceneName} maxLength={80} placeholder="Yeni sahne adı" onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, sceneName: e.target.value } : x)))} aria-label={`Seçenek ${letters[i]} sahnesi`} />
+          {rows.length > 2 && <button type="button" className="text-text-faint hover:text-danger" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Seçeneği çıkar"><Trash2 size={14} /></button>}
+        </div>
+      ))}
+      <ErrorBox error={error} />
+      <div className="flex gap-2">
+        {rows.length < 4 && <Button type="button" variant="ghost" className="h-8 text-xs" onClick={() => setRows([...rows, { label: "", sceneName: "" }])}><Plus size={12} /> Seçenek</Button>}
+        <Button type="button" variant="ghost" className="ml-auto h-8 text-xs" onClick={() => setOpen(false)}>Vazgeç</Button>
+        <Button type="submit" className="h-8 text-xs" disabled={busy || !ok}>Dalları oluştur</Button>
+      </div>
+    </form>
   );
 }
 

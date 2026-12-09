@@ -1,6 +1,6 @@
 "use client";
 // Sahne bağlantı grafiği: sahneler sürüklenebilir kutular, seçimler ve koşullu olaylar oklar.
-// Konumlar (nodeX/nodeY) kaydedilir; ayrıntılı dallanan hikâye düzenleyicisi Faz 5'tedir.
+// Konumlar (nodeX/nodeY) kaydedilir. Dallanan kararlar "Hızlı karar" ve Atölye'nin "Alternatif yollar" önerisiyle eklenir.
 import { useRef, useState } from "react";
 import { cx } from "@/components/ui";
 

@@ -1,5 +1,6 @@
 import "server-only";
 // Kampanyayı veritabanından yükler, derler (compile-core) ve motor doğrulayıcısından geçirir.
+import { analyzeModule } from "@/engine/analysis";
 import { validateModule } from "@/engine/gamebook";
 import { db } from "@/server/db";
 import { CAMPAIGN_INCLUDE, compileCampaign } from "./compile-core";
@@ -23,5 +24,19 @@ export async function buildCampaignModule(campaignId: string) {
       .replace(/sahne ([\w-]+)/g, (_m, sid) => `“${names.get(sid) ?? sid}”`)
       .replace(/(Ulaşılamayan sahne|kırık bağlantı →|Başlangıç sahnesi yok): ([\w-]+)/g, (_m, p, sid) => `${p} “${names.get(sid) ?? sid}”`);
   const errors = c.scenes.length ? validateModule(mod).map(pretty) : ["Kampanyada sahne yok"];
-  return { mod, errors, campaign: c };
+  return { mod, errors, campaign: c, pretty };
+}
+
+/** Macera doğrulama raporu (Atölye): yapısal hatalar + tasarım uyarıları, sahne adlarıyla. */
+export async function campaignReport(campaignId: string) {
+  const built = await buildCampaignModule(campaignId);
+  if (!built) return null;
+  const c = built.campaign;
+  const placed = new Set(c.scenes.flatMap((s) => s.npcs.map((n) => n.npc.id)));
+  const report = analyzeModule(built.mod, {
+    recommendedLevel: c.recommendedLevel,
+    sceneNames: Object.fromEntries(c.scenes.map((s) => [s.id, s.name])),
+    unplacedNpcs: c.npcs.filter((n) => !placed.has(n.id)).map((n) => n.id),
+  });
+  return { ...report, items: report.items.map((i) => ({ ...i, message: built.pretty(i.message) })), status: c.status };
 }

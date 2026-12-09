@@ -3,14 +3,14 @@
 // sunucudaki oyun motoru tarafından üretilir. AI yalnızca "ne olacağını" önerir.
 import { z } from "zod";
 import { ABILITIES, CONDITIONS, SKILL_KEYS, type Skill } from "@/content/srd/core";
-import { MONSTERS } from "@/content/srd/monsters";
 import { LOCATION_KINDS, SOUND_PROFILES, TEMPERATURES, VISIBILITIES, WEATHERS } from "@/engine/atmosphere";
 
 const ability = z.enum(ABILITIES);
 const skill = z.enum(SKILL_KEYS as [Skill, ...Skill[]]);
 const mode = z.enum(["none", "advantage", "disadvantage"]);
 const conditionKeys = Object.keys(CONDITIONS) as [string, ...string[]];
-const monsterKeys = MONSTERS.map((m) => m.key) as [string, ...string[]];
+/** SRD anahtarı ya da kullanıcının homebrew canavarı (hb-…); varlığı yürütücüde doğrulanır. */
+const monsterKey = z.string().regex(/^(hb-[a-f0-9]{12}|[a-z0-9-]{2,40})$/, "Geçersiz canavar anahtarı");
 const diceNotation = z.string().regex(/^\s*\d{1,2}d(4|6|8|10|12|20)(\s*[+-]\s*\d{1,2})?\s*$/, "Zar notasyonu XdY(+Z) olmalı");
 
 export const ToolInputs = {
@@ -32,7 +32,7 @@ export const ToolInputs = {
     target_ids: z.array(z.string().max(40)).max(12).optional(),
   }),
   start_combat: z.object({
-    monsters: z.array(z.object({ key: z.enum(monsterKeys), count: z.number().int().min(1).max(12) })).min(1).max(6),
+    monsters: z.array(z.object({ key: monsterKey, count: z.number().int().min(1).max(12) })).min(1).max(6),
     player_advantage: mode.optional(),
   }),
   monster_attack: z.object({
@@ -84,6 +84,10 @@ export const ToolInputs = {
   complete_objective: z.object({
     quest: z.string().min(1).max(80),
     objective: z.number().int().min(1).max(12),
+  }),
+  reveal_lore: z.object({
+    name: z.string().min(1).max(80),
+    level: z.enum(["heard", "partial", "discovered"]),
   }),
   npc_attitude: z.object({
     npc: z.string().min(1).max(80),
@@ -148,12 +152,12 @@ export const DM_TOOLS: DmToolDef[] = [
   {
     name: "start_combat",
     description:
-      "Savaşı başlat. Yalnızca SRD canavar anahtarlarını kullan. Motor her canavarı SRD istatistikleriyle oluşturur, oyuncu dahil herkesin inisiyatifini atar ve sırayı döndürür. Zaten süren bir savaş varken çağırma.",
+      "Savaşı başlat. Yalnızca canavar listesindeki anahtarları kullan (SRD ve, varsa, DM'in kendi canavarları). Motor her canavarı SRD istatistikleriyle oluşturur, oyuncu dahil herkesin inisiyatifini atar ve sırayı döndürür. Zaten süren bir savaş varken çağırma.",
     input_schema: obj(
       {
         monsters: {
           type: "array",
-          items: obj({ key: str("SRD canavar anahtarı", { enum: MONSTERS.map((m) => m.key) }), count: int("Adet") }, ["key", "count"]),
+          items: obj({ key: str("Canavar anahtarı (canavar listesinden)"), count: int("Adet") }, ["key", "count"]),
         },
         player_advantage: modeProp("Oyuncunun inisiyatif avantajı (ör. pusu kurduysa)"),
       },
@@ -273,6 +277,11 @@ export const DM_TOOLS: DmToolDef[] = [
     name: "complete_objective",
     description: "Kampanya görevinin bir hedefini tamamlandı olarak işaretle (görev listesindeki hedef numarası, 1'den başlar). Görev bilinmiyorsa aktifleşir.",
     input_schema: obj({ quest: str("Görevin adı"), objective: int("Hedef numarası (1..)") }, ["quest", "objective"]),
+  },
+  {
+    name: "reveal_lore",
+    description: "Oyuncu bir canavar ya da dünya ansiklopedisi kaydı (bölge, halk, din, efsane, kişi…) hakkında bilgi edindiğinde kodeksini aç: bir NPC'den ya da söylentiden duyduysa heard, kitaptan/bilgeden ayrıntı öğrendiyse ya da uzaktan gözlediyse partial, bizzat inceleyip tamamen tanıdıysa discovered. Savaşta karşılaşılan canavarları motor kendisi açar. Yalnızca canavar listesindeki ve '# Ansiklopedi' bölümündeki adlarla çalışır; bilgi geri alınamaz.",
+    input_schema: obj({ name: str("Canavarın ya da ansiklopedi kaydının adı (birebir)"), level: str("Bilgi düzeyi", { enum: ["heard", "partial", "discovered"] }) }, ["name", "level"]),
   },
   {
     name: "npc_attitude",

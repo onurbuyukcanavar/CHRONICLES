@@ -89,4 +89,23 @@ describe("kampanya derleyicisi", () => {
     (f.scenes[1].choices[0] as unknown as { outcomes: unknown[] }).outcomes = [outcome("victory", null)];
     expect(validateModule(compileCampaign(f)).join()).toContain("zafer sonucu başka bir sahneye gitmeli");
   });
+
+  it("kullanılan homebrew canavarları ve kampanya dünyasına uyan ansiklopedi kayıtlarını gömer", () => {
+    const c = fixture() as unknown as Record<string, unknown> & { scenes: { choices: { encounter: unknown }[] }[] };
+    const hbRow = {
+      id: "m1", key: "hb-0123456789ab", ownerId: "u", name: "Gölge Kurt", nameEn: null, type: "Canavar", size: "Medium", alignment: "Tarafsız",
+      ac: 13, hp: 22, hitDice: "4d8+4", speed: { walk: 40 }, str: 14, dex: 15, con: 12, int: 3, wis: 12, cha: 6,
+      savingThrows: null, skills: null, resistances: ["cold"], immunities: null, vulnerabilities: null, conditionImmunities: null,
+      senses: "", languages: null, cr: 1, xp: 200, traits: null, actions: [{ name: "Isırma", description: "x", attack: { bonus: 4, damage: "2d4+2", damageType: "piercing" } }],
+      bonusActions: null, reactions: null, legendaryActions: null, description: null, habitat: null, behavior: null, lore: null,
+    };
+    c.scenes[1].choices[0].encounter = { monsters: [{ monster: { key: "wolf", ownerId: null }, count: 1 }, { monster: hbRow, count: 1 }] };
+    c.worldId = "w1";
+    c.owner = { encyclopedia: [{ id: "e1", title: "Kara Kule", worldId: null }, { id: "e2", title: "Liman", worldId: "w1" }, { id: "e3", title: "Başka Dünya", worldId: "w2" }] };
+    const mod = compileCampaign(c as unknown as LoadedCampaign);
+    expect(Object.keys(mod.monsters ?? {})).toEqual(["hb-0123456789ab"]);
+    expect(mod.monsters!["hb-0123456789ab"]).toMatchObject({ name: "Gölge Kurt", resistances: ["cold"], homebrew: true });
+    expect(mod.codex).toEqual({ e1: { name: "Kara Kule" }, e2: { name: "Liman" } });
+    expect(validateModule(mod)).toEqual([]);
+  });
 });

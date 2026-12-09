@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { Plus, Save, Skull, Trash2, UserRound, ScrollText, Swords } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Textarea, cx } from "@/components/ui";
-import { MONSTERS } from "@/content/srd/monsters";
-import { ENCOUNTER_DIFFICULTY_LABELS, encounterDifficulty } from "@/engine/encounter";
+import { ENCOUNTER_DIFFICULTY_LABELS, encounterDifficulty, formatCr, type MonsterLookup } from "@/engine/encounter";
 import { ATTITUDE_LABELS, ATTITUDES } from "@/engine/npc";
 import { api, ErrorBox, useRun } from "./shared";
 import type { StudioView } from "./types";
@@ -36,7 +35,7 @@ const nul = (s: string) => s.trim() || null;
 // ─────────────────────────────── NPC ───────────────────────────────
 
 const NPC_FIELDS = [
-  ["species", "Tür", 60], ["age", "Yaş", 40], ["occupation", "Meslek", 80], ["appearance", "Görünüş", 1000], ["personality", "Kişilik", 1000], ["speechStyle", "Konuşma tarzı", 500],
+  ["species", "Tür", 60], ["age", "Yaş", 40], ["occupation", "Meslek", 80], ["appearance", "Görünüş", 1000], ["personality", "Kişilik", 1000], ["speechStyle", "Konuşma tarzı", 500], ["dialogue", "Örnek replikler", 3000],
   ["motivation", "Motivasyon", 1000], ["goal", "Hedef", 1000], ["fear", "Korku", 500], ["backstory", "Geçmiş", 3000], ["knowledge", "Bildiği bilgiler", 2000],
   ["secrets", "Sırları (DM)", 2000], ["inventoryNotes", "Envanter", 1000], ["attitudeNotes", "Oyuncuyla ilişkisi", 1000],
 ] as const;
@@ -163,7 +162,7 @@ export function EncounterBuilder({ view }: { view: StudioView }) {
   return (
     <div className="grid gap-5 md:grid-cols-[220px_1fr]">
       <ListShell items={view.encounters} selected={selected} onSelect={setSelected} icon={<Swords size={14} />} empty="Henüz karşılaşma yok."
-        onNew={() => run(async () => { const r = await api<{ id: string }>(base, "POST", { name: "Yeni karşılaşma", monsters: [{ key: MONSTERS[0].key, count: 1 }] }); setSelected(r.id); })} />
+        onNew={() => run(async () => { const r = await api<{ id: string }>(base, "POST", { name: "Yeni karşılaşma", monsters: [{ key: view.monsters[0].key, count: 1 }] }); setSelected(r.id); })} />
       <div>
         <ErrorBox error={error} />
         {enc ? <EncounterForm key={enc.id} enc={enc} view={view} busy={busy} run={run} base={base} onDeleted={() => setSelected(null)} /> : <p className="text-text-faint">Bir karşılaşma seç ya da yenisini oluştur.</p>}
@@ -174,9 +173,10 @@ export function EncounterBuilder({ view }: { view: StudioView }) {
 
 function EncounterForm({ enc, view, busy, run, base, onDeleted }: { enc: StudioView["encounters"][number]; view: StudioView; busy: boolean; run: ReturnType<typeof useRun>["run"]; base: string; onDeleted: () => void }) {
   const [f, setF] = useState({ name: enc.name, description: enc.description ?? "", sceneId: enc.sceneId ?? "" });
-  const [monsters, setMonsters] = useState(enc.monsters.map((m) => ({ key: m.monster.key ?? MONSTERS[0].key, count: m.count })));
+  const [monsters, setMonsters] = useState(enc.monsters.map((m) => ({ key: m.monster.key ?? view.monsters[0].key, count: m.count })));
   const [partyLevel, setPartyLevel] = useState(view.campaign.recommendedLevel);
-  const diff = encounterDifficulty(monsters, partyLevel, 1);
+  const lookup = Object.fromEntries(view.monsters.map((m) => [m.key, m])) as unknown as MonsterLookup;
+  const diff = encounterDifficulty(monsters, partyLevel, 1, lookup);
   const tone = diff.rating === "deadly" ? "bordo" : diff.rating === "high" ? "ember" : diff.rating === "moderate" ? "gold" : "emerald";
   const usedBy = view.scenes.filter((s) => s.choices.some((c) => c.encounterId === enc.id));
   return (
@@ -187,21 +187,21 @@ function EncounterForm({ enc, view, busy, run, base, onDeleted }: { enc: StudioV
         <Field label="Açıklama (savaş başında okunur)" className="sm:col-span-2"><Textarea rows={2} value={f.description} maxLength={2000} onChange={(e) => setF({ ...f, description: e.target.value })} /></Field>
       </div>
       <div className="space-y-2">
-        <p className="font-display text-parchment">SRD canavarları</p>
+        <p className="font-display text-parchment">Canavarlar <span className="text-xs text-text-faint">(SRD + Bestiary'deki kendi canavarların)</span></p>
         {monsters.map((m, i) => {
-          const def = MONSTERS.find((x) => x.key === m.key);
+          const def = view.monsters.find((x) => x.key === m.key);
           return (
             <div key={i} className="flex flex-wrap items-center gap-2">
               <Select className="w-64" value={m.key} onChange={(e) => setMonsters((ms) => ms.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))} aria-label="Canavar">
-                {MONSTERS.map((x) => <option key={x.key} value={x.key}>{x.name} (KD {x.cr}, {x.xp} XP)</option>)}
+                {view.monsters.map((x) => <option key={x.key} value={x.key}>{x.homebrew ? "★ " : ""}{x.name} (KD {formatCr(x.cr)}, {x.xp} XP)</option>)}
               </Select>
               <Input className="w-20" type="number" min={1} max={6} value={m.count} onChange={(e) => setMonsters((ms) => ms.map((x, j) => (j === i ? { ...x, count: Number(e.target.value) } : x)))} aria-label="Adet" />
-              {def && <span className="text-xs text-text-faint">ZS {def.ac} · CP {def.hp}</span>}
+              {def?.homebrew && <span className="text-xs text-gold-dim">kendi canavarın</span>}
               <button type="button" disabled={monsters.length <= 1} className="text-text-faint hover:text-danger disabled:opacity-30" onClick={() => setMonsters((ms) => ms.filter((_, j) => j !== i))} aria-label="Canavarı çıkar"><Trash2 size={14} /></button>
             </div>
           );
         })}
-        {monsters.length < 6 && <Button type="button" variant="ghost" className="h-8 text-xs" onClick={() => setMonsters((ms) => [...ms, { key: MONSTERS[0].key, count: 1 }])}><Plus size={12} /> Canavar ekle</Button>}
+        {monsters.length < 6 && <Button type="button" variant="ghost" className="h-8 text-xs" onClick={() => setMonsters((ms) => [...ms, { key: view.monsters[0].key, count: 1 }])}><Plus size={12} /> Canavar ekle</Button>}
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-md border border-line p-3 text-sm">
         <span className="text-text-muted">Zorluk (solo, seviye</span>

@@ -8,10 +8,9 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { MODULE_BY_KEY } from "@/content/adventures";
 import { SKILLS, ABILITY_INFO } from "@/content/srd/core";
-import { MONSTER_BY_KEY } from "@/engine/encounter";
 import { SPELL_BY_KEY } from "@/content/srd/spells";
 import {
-  availableChoices, choiceRef, dueTriggers, initialState, modulePlaces, sceneById, triggerRef,
+  availableChoices, choiceRef, dueTriggers, initialState, moduleMonsterLookup, modulePlaces, sceneById, triggerRef,
   type AdventureModule, type Choice, type CombatSpec, type Effect, type GamebookSnapshot, type GamebookState, type Outcome, type QuestStatus, type Scene,
 } from "@/engine/gamebook";
 import type { PublicEvent } from "@/ai/loop";
@@ -25,6 +24,9 @@ import { DISCOVERY_LABELS, type DiscoveryLevel } from "@/engine/map";
 import { revealLocations } from "@/server/world/discovery";
 import { buildCampaignModule, campaignIdFromKey } from "@/server/studio/compile";
 import { sessionLocks } from "@/server/locks";
+import { codexEvents, revealCodex } from "@/server/codex/discovery";
+import { monsterLookup } from "@/server/codex/monsters";
+import { parseCodexRef } from "@/engine/codex";
 import { changeAttitude, completeObjective, sessionQuestStatuses, setQuestStatus, QUEST_STATUS_LABELS } from "@/server/studio/progress";
 
 const running = sessionLocks;
@@ -135,6 +137,15 @@ export class Runner {
         case "attitude": {
           const r = await changeAttitude(this.ctx.sessionId, this.ctx.characterId, e.npc, e.delta);
           if (r) await this.event({ kind: "info", title: `${r.npc.name}: ${r.label}`, detail: e.delta > 0 ? "Sana karşı tutumu yumuşadı." : "Sana karşı tutumu sertleşti.", tone: e.delta > 0 ? "good" : "bad" });
+          break;
+        }
+        case "codex": {
+          const ref = parseCodexRef(e.ref);
+          if (!ref) break;
+          const name = ref.type === "monster" ? moduleMonsterLookup(this.mod)[ref.id]?.name : this.mod.codex?.[ref.id]?.name;
+          if (!name) break;
+          const changed = await revealCodex(this.ctx.sessionId, [{ kind: ref.type, id: ref.id, name, level: e.level }]);
+          for (const ev of codexEvents(changed)) await this.event(ev);
           break;
         }
         case "journal": {
@@ -265,7 +276,8 @@ export class Runner {
       const active = sorted[combat.turnIndex];
       if (!active || active.kind === "character") return;
       if (!active.isDefeated) {
-        const def = MONSTER_BY_KEY[active.refId];
+        const def = moduleMonsterLookup(this.mod)[active.refId] ?? (await monsterLookup(this.ctx.userId, [active.refId]))[active.refId];
+        if (!def) throw new ApiError(500, `Canavar tanımı bulunamadı: ${active.refId}`);
         const action = def.actions.find((a) => a.attack);
         if (action) await this.tool("monster_attack", { combatant_id: active.id, action: action.name });
         if (await this.resolveCombatEnd()) return;

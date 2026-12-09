@@ -3,12 +3,19 @@ export interface MonsterDef {
   key: string; name: string; nameEn: string; type: string; size: string; alignment: string;
   ac: number; hp: number; hitDice: string; speed: Record<string, number>;
   str: number; dex: number; con: number; int: number; wis: number; cha: number;
-  skills?: Record<string, number>; vulnerabilities?: string[]; immunities?: string[]; conditionImmunities?: string[];
+  /** Kurtarma bonusları (yalnızca yeterli olanlar); yoksa yetenek değiştiricisi kullanılır. */
+  savingThrows?: Partial<Record<"str" | "dex" | "con" | "int" | "wis" | "cha", number>>;
+  skills?: Record<string, number>; vulnerabilities?: string[]; resistances?: string[]; immunities?: string[]; conditionImmunities?: string[];
   senses: string; languages: string; cr: number; xp: number;
   traits?: { name: string; description: string }[];
   actions: { name: string; description: string; attack?: { bonus: number; damage: string; damageType: string; reach?: string; range?: string } }[];
   bonusActions?: { name: string; description: string }[];
+  reactions?: { name: string; description: string }[];
+  legendaryActions?: { name: string; description: string }[];
   description: string; habitat: string; behavior: string;
+  lore?: string;
+  /** true: kullanıcının kendi (homebrew) canavarı */
+  homebrew?: boolean;
 }
 
 export const MONSTERS: MonsterDef[] = [

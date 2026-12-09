@@ -35,9 +35,15 @@ describe("parseToolInput", () => {
     expect(parseToolInput("request_roll", { kind: "check", skill: "hacking", dc: 15, reason: "x" }).ok).toBe(false);
     expect(parseToolInput("request_roll", { kind: "save", ability: "dex", dc: 99, reason: "x" }).ok).toBe(false);
   });
-  it("SRD dışı canavarla savaşı reddeder", () => {
-    expect(parseToolInput("start_combat", { monsters: [{ key: "tarrasque", count: 1 }] }).ok).toBe(false);
+  it("canavar anahtarı biçimini doğrular (varlık kontrolü yürütücüdedir)", () => {
     expect(parseToolInput("start_combat", { monsters: [{ key: "wolf", count: 3 }] }).ok).toBe(true);
+    expect(parseToolInput("start_combat", { monsters: [{ key: "hb-0123456789ab", count: 1 }] }).ok).toBe(true);
+    expect(parseToolInput("start_combat", { monsters: [{ key: "Wolf; DROP", count: 1 }] }).ok).toBe(false);
+  });
+  it("reveal_lore: ad ve düzey", () => {
+    expect(parseToolInput("reveal_lore", { name: "Kara Kule", level: "heard" }).ok).toBe(true);
+    expect(parseToolInput("reveal_lore", { name: "Kara Kule", level: "unknown" }).ok).toBe(false);
+    expect(parseToolInput("reveal_lore", { name: "", level: "partial" }).ok).toBe(false);
   });
   it("zar notasyonunu doğrular (yalnızca standart zarlar)", () => {
     expect(parseToolInput("damage_player", { dice: "2d6+3", damage_type: "fire", reason: "tuzak" }).ok).toBe(true);
