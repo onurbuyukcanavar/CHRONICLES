@@ -15,7 +15,7 @@ import { ApiError, notFound } from "@/server/api";
 import { getOwnedCharacter } from "@/server/characters";
 import { db } from "@/server/db";
 import { executeTool, resolvePlayerRoll, validateRoll, type DmContext } from "./execute";
-import { buildSystemPrompt, type Difficulty, type Tone } from "./prompt";
+import { buildSystemPrompt, type Difficulty, type PromptWorld, type Tone } from "./prompt";
 import { dmStateText, OPENING_MARKER, publicView, SUMMARY_MARKER, type AdventureView } from "./state";
 
 export type StreamEvent = LoopEvent | { type: "state"; view: AdventureView } | { type: "error"; message: string } | { type: "done" };
@@ -41,8 +41,9 @@ async function sessionAi(userId: string, session: { aiProvider: string | null; a
   return { provider, apiKey, model };
 }
 
-export async function createAdventure(userId: string, input: { characterId: string; title: string; premise?: string; tone: Tone; difficulty: Difficulty }) {
+export async function createAdventure(userId: string, input: { characterId: string; title: string; premise?: string; tone: Tone; difficulty: Difficulty; worldId?: string | null }) {
   const ai = await requireAi(userId);
+  const world = input.worldId ? await promptWorld(userId, input.worldId) : null;
   const character = await getOwnedCharacter(input.characterId, userId);
   if (character.deathSaveFailures >= 3) throw new ApiError(400, "Ölü bir karakterle maceraya çıkılamaz.");
   const [settings, items] = await Promise.all([
@@ -51,16 +52,32 @@ export async function createAdventure(userId: string, input: { characterId: stri
   ]);
   const systemPrompt = buildSystemPrompt({
     character, premise: input.premise?.trim() || null, tone: input.tone, difficulty: input.difficulty,
-    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!),
+    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!), world,
   });
   const session = await db.gameSession.create({
     data: {
       ownerId: userId, characterId: character.id, mode: "solo", title: input.title.trim(), premise: input.premise?.trim() || null,
-      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiProvider: ai.provider, aiModel: ai.model,
+      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiProvider: ai.provider, aiModel: ai.model, worldId: input.worldId ?? null,
     },
   });
   await db.auditLog.create({ data: { userId, action: "adventure.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, provider: ai.provider, model: ai.model } } });
   return session;
+}
+
+/** Sahiplik doğrulanmış dünya → sistem istemi özeti. */
+async function promptWorld(userId: string, worldId: string): Promise<PromptWorld> {
+  const w = await db.world.findFirst({
+    where: { id: worldId, ownerId: userId },
+    select: {
+      name: true, summary: true, description: true, atmosphere: true, history: true,
+      locations: { orderBy: { name: "asc" }, select: { name: true, kind: true, summary: true, description: true, secrets: true, isHidden: true, linksFrom: { select: { kind: true, isHidden: true, to: { select: { name: true } } } } } },
+    },
+  });
+  if (!w) throw notFound("Dünya");
+  return {
+    ...w,
+    links: w.locations.flatMap((l) => l.linksFrom.map((k) => ({ from: l.name, to: k.to.name, kind: k.kind, isHidden: k.isHidden }))),
+  };
 }
 
 type ActionKind = { kind: "opening" } | { kind: "action"; text: string } | { kind: "roll" };

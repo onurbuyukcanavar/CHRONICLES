@@ -4,6 +4,8 @@
 import { ABILITIES, CONDITIONS, SKILL_KEYS, type Ability, type Skill } from "@/content/srd/core";
 import { ARMOR, GEAR, WEAPONS } from "@/content/srd/equipment";
 import { MONSTERS } from "@/content/srd/monsters";
+import { WORLD_TEMPLATES } from "@/content/worlds";
+import { SOUND_PROFILES, TEMPERATURES, VISIBILITIES, WEATHERS, type Temperature, type Visibility, type Weather } from "./atmosphere";
 import { parseNotation } from "./dice";
 
 export type Mood = "calm" | "mysterious" | "tense" | "dangerous" | "combat" | "festive" | "somber" | "eerie";
@@ -21,7 +23,9 @@ export type Effect =
   | { type: "condition"; condition: string; active: boolean }
   | { type: "flag"; flag: string; value?: boolean }
   | { type: "journal"; title: string; category: JournalCategory; content: string }
-  | { type: "rest"; kind: "short" | "long" };
+  | { type: "rest"; kind: "short" | "long" }
+  /** Haritada bir mekânı açar (dünya şablonundaki mekân anahtarı). */
+  | { type: "reveal"; location: string; level: "discovered" | "known" };
 
 export interface Requirement {
   flag?: string;
@@ -80,6 +84,13 @@ export interface Scene {
   mood: Mood;
   lighting: Lighting;
   timeOfDay: TimeOfDay;
+  /** Dünya şablonundaki mekân anahtarı: sahneye girilince bu mekân haritada "Bilinen" olur. */
+  place?: string;
+  weather?: Weather;
+  temperature?: Temperature;
+  visibility?: Visibility;
+  /** Hazır ses profili anahtarı (yoksa atmosferden türetilir) */
+  sound?: string;
   text: string;
   /** Sahneye her ilk girişte uygulanır. */
   onEnter?: Effect[];
@@ -93,6 +104,8 @@ export interface AdventureModule {
   summary: string;
   levelRange: [number, number];
   estimatedMinutes: number;
+  /** Maceranın geçtiği hazır dünya şablonu (harita ve keşif için) */
+  world?: string;
   start: string;
   scenes: Scene[];
 }
@@ -160,7 +173,7 @@ function outcomesOf(c: Choice): Outcome[] {
   return out;
 }
 
-function validateEffects(effects: Effect[] | undefined, where: string, errors: string[]) {
+function validateEffects(effects: Effect[] | undefined, where: string, errors: string[], places: Set<string> | null) {
   for (const e of effects ?? []) {
     switch (e.type) {
       case "item":
@@ -185,6 +198,10 @@ function validateEffects(effects: Effect[] | undefined, where: string, errors: s
       case "condition":
         if (!CONDITION_KEYS.has(e.condition)) errors.push(`${where}: bilinmeyen durum "${e.condition}"`);
         break;
+      case "reveal":
+        if (!places) errors.push(`${where}: dünyası olmayan modülde mekân açılamaz`);
+        else if (!places.has(e.location)) errors.push(`${where}: bilinmeyen mekân "${e.location}"`);
+        break;
     }
   }
 }
@@ -198,10 +215,18 @@ export function validateModule(mod: AdventureModule): string[] {
     ids.add(s.id);
   }
   if (!ids.has(mod.start)) errors.push(`Başlangıç sahnesi yok: ${mod.start}`);
+  const world = mod.world ? WORLD_TEMPLATES[mod.world] : null;
+  if (mod.world && !world) errors.push(`Bilinmeyen dünya şablonu: ${mod.world}`);
+  const places = world ? new Set(world.locations.map((l) => l.key)) : null;
 
   for (const s of mod.scenes) {
     const w = `sahne ${s.id}`;
-    validateEffects(s.onEnter, w, errors);
+    validateEffects(s.onEnter, w, errors, places);
+    if (s.place && !places?.has(s.place)) errors.push(`${w}: bilinmeyen mekân "${s.place}"`);
+    if (s.weather && !WEATHERS.includes(s.weather)) errors.push(`${w}: bilinmeyen hava "${s.weather}"`);
+    if (s.temperature && !TEMPERATURES.includes(s.temperature)) errors.push(`${w}: bilinmeyen sıcaklık`);
+    if (s.visibility && !VISIBILITIES.includes(s.visibility)) errors.push(`${w}: bilinmeyen görüş`);
+    if (s.sound && !SOUND_PROFILES[s.sound]) errors.push(`${w}: bilinmeyen ses profili "${s.sound}"`);
     if (s.ending) {
       if (s.choices.length) errors.push(`${w}: bitiş sahnesinde seçim olamaz`);
       continue;
@@ -236,7 +261,7 @@ export function validateModule(mod: AdventureModule): string[] {
       if (!c.check && !c.combat && !c.once && (!c.goto || c.goto === s.id) && c.effects?.length) errors.push(`${cw}: aynı sahnede kalan etkili seçim "once" olmalı`);
       for (const o of outcomesOf(c)) {
         if (o.goto && !ids.has(o.goto)) errors.push(`${cw}: kırık bağlantı → ${o.goto}`);
-        validateEffects(o.effects, cw, errors);
+        validateEffects(o.effects, cw, errors, places);
       }
     }
   }

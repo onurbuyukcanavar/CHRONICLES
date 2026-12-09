@@ -13,7 +13,7 @@ const PHASES = [
   { n: 0, name: "Temel Altyapı", done: true },
   { n: 1, name: "Karakter & Kural Motoru", done: true },
   { n: 2, name: "Solo Macera (AI DM) & Günlük", done: true },
-  { n: 3, name: "Dünya & Atmosfer", done: false },
+  { n: 3, name: "Dünya & Atmosfer", done: true },
   { n: 4, name: "DM Stüdyosu", done: false },
   { n: 5, name: "Atölye & Ansiklopedi", done: false },
 ];

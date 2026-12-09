@@ -13,6 +13,8 @@ const aiSchema = z.object({
   premise: z.string().max(1000).optional(),
   tone: z.enum(Object.keys(TONES) as [keyof typeof TONES, ...(keyof typeof TONES)[]]),
   difficulty: z.enum(Object.keys(DIFFICULTIES) as [keyof typeof DIFFICULTIES, ...(keyof typeof DIFFICULTIES)[]]),
+  /** İsteğe bağlı: kullanıcının kendi dünyası (sahiplik sunucuda doğrulanır) */
+  worldId: z.string().min(1).max(40).nullable().optional(),
 });
 
 const gamebookSchema = z.object({

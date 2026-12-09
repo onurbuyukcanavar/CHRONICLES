@@ -14,8 +14,9 @@ const DIFFICULTIES = [
 type ModuleOption = { key: string; title: string; summary: string; levels: string; minutes: number };
 
 export function NewAdventureForm({
-  characters, tones, modules, aiReady, aiLabel,
+  characters, tones, modules, aiReady, aiLabel, worlds = [],
 }: {
+  worlds?: { id: string; name: string }[];
   characters: { id: string; label: string }[];
   tones: { value: string; label: string }[];
   modules: ModuleOption[];
@@ -24,7 +25,7 @@ export function NewAdventureForm({
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"gamebook" | "solo">(aiReady ? "solo" : "gamebook");
-  const [form, setForm] = useState({ characterId: characters[0]?.id ?? "", title: "", premise: "", tone: "dark", difficulty: "normal", moduleKey: modules[0]?.key ?? "" });
+  const [form, setForm] = useState({ characterId: characters[0]?.id ?? "", title: "", premise: "", tone: "dark", difficulty: "normal", moduleKey: modules[0]?.key ?? "", worldId: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mod = modules.find((m) => m.key === form.moduleKey);
@@ -36,7 +37,7 @@ export function NewAdventureForm({
     const body =
       mode === "gamebook"
         ? { mode, characterId: form.characterId, moduleKey: form.moduleKey }
-        : { mode, characterId: form.characterId, title: form.title, premise: form.premise, tone: form.tone, difficulty: form.difficulty };
+        : { mode, characterId: form.characterId, title: form.title, premise: form.premise, tone: form.tone, difficulty: form.difficulty, worldId: form.worldId || null };
     const res = await fetch("/api/adventures", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -98,6 +99,12 @@ export function NewAdventureForm({
         <>
           <Field label="Macera adı">
             <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Kül Vadisi'nin Sırrı" minLength={2} maxLength={80} required />
+          </Field>
+          <Field label="Dünya" hint={worlds.length ? "Kendi dünyanı seçersen DM mekânlarını kullanır ve keşfettikçe haritan açılır." : "Dünya Kütüphanesi'nde bir dünya kurarsan burada seçebilirsin."}>
+            <Select value={form.worldId} onChange={(e) => setForm({ ...form, worldId: e.target.value })} disabled={!worlds.length}>
+              <option value="">DM özgün bir dünya kursun</option>
+              {worlds.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </Select>
           </Field>
           <Field label="Fikir (isteğe bağlı)" hint="Boş bırakırsan DM karakterinin geçmişinden yola çıkar.">
             <Textarea rows={3} value={form.premise} onChange={(e) => setForm({ ...form, premise: e.target.value })} maxLength={1000} placeholder="Kayıp bir kervanın izini süren bir paralı asker…" />

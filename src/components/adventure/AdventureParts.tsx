@@ -1,15 +1,16 @@
 "use client";
 // AI DM ve Hazır Macera ekranlarının ortak parçaları: anlatım kayıtları, olay kartları ve yan panel.
 import Link from "next/link";
-import { CloudFog, Dices, Flame, Heart, MapPin, Moon, ScrollText, Shield, Skull, Sparkles, Sun, Swords } from "lucide-react";
+import { useMemo } from "react";
+import { Dices, Flame, Heart, ScrollText, Shield, Skull, Sparkles, Swords } from "lucide-react";
+import type { Volumes } from "@/audio/ambience";
+import { SceneAtmosphere } from "@/components/atmosphere/SceneAtmosphere";
+import { AdventureMap } from "@/components/world/AdventureMap";
 import { Badge, Meter, Panel, PanelTitle, cx } from "@/components/ui";
 import type { AdventureView, TranscriptEntry } from "@/server/dm/state";
 import type { PublicEvent } from "@/ai/loop";
 import { Narration } from "./Narration";
 
-const MOOD: Record<string, string> = { calm: "Sakin", mysterious: "Gizemli", tense: "Gergin", dangerous: "Tehlikeli", combat: "Savaş", festive: "Şenlikli", somber: "Kasvetli", eerie: "Ürkütücü" };
-const LIGHT: Record<string, string> = { bright: "Aydınlık", dim: "Loş", dark: "Karanlık" };
-const TIME: Record<string, string> = { dawn: "Şafak", morning: "Sabah", noon: "Öğle", afternoon: "İkindi", dusk: "Alacakaranlık", night: "Gece", midnight: "Gece yarısı" };
 
 export function Entry({ entry }: { entry: TranscriptEntry }) {
   if (entry.type === "player") {
@@ -37,23 +38,26 @@ export function EventCard({ event }: { event: PublicEvent }) {
   );
 }
 
-export function AdventureSidebar({ view }: { view: AdventureView }) {
+/** Son olaydan kısa ses efekti türü (yalnızca ses açıksa çalar). */
+function effectOf(view: AdventureView) {
+  const last = view.transcript[view.transcript.length - 1];
+  const ev = last?.event;
+  if (!ev) return null;
+  if (ev.kind === "roll") return { id: last.id, kind: "dice" as const };
+  if (ev.kind === "damage") return { id: last.id, kind: "hit" as const };
+  if (ev.kind === "info" && ev.title.startsWith("Haritaya eklendi")) return { id: last.id, kind: "reveal" as const };
+  return null;
+}
+
+export function AdventureSidebar({ view, volumes }: { view: AdventureView; volumes: Volumes }) {
   const c = view.character;
+  const lastId = view.transcript[view.transcript.length - 1]?.id;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const effect = useMemo(() => effectOf(view), [lastId]);
   return (
     <aside className="space-y-4 xl:sticky xl:top-6 xl:self-start">
-      {view.scene && (
-        <Panel className="p-4">
-          <PanelTitle icon={<MapPin size={14} />}>Sahne</PanelTitle>
-          <p className="font-display text-parchment">{view.scene.title}</p>
-          <p className="text-sm text-text-muted">{view.scene.location}</p>
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            <Badge tone={view.scene.mood === "combat" || view.scene.mood === "dangerous" ? "bordo" : "default"}>{MOOD[view.scene.mood] ?? view.scene.mood}</Badge>
-            <Badge>{view.scene.lighting === "dark" ? <Moon size={11} /> : <Sun size={11} />} {LIGHT[view.scene.lighting] ?? view.scene.lighting}</Badge>
-            <Badge>{TIME[view.scene.timeOfDay] ?? view.scene.timeOfDay}</Badge>
-            {view.scene.weather && <Badge><CloudFog size={11} /> {view.scene.weather}</Badge>}
-          </div>
-        </Panel>
-      )}
+      {view.scene && <SceneAtmosphere scene={view.combat ? { ...view.scene, mood: "combat" } : view.scene} volumes={volumes} effect={effect} />}
+      {view.map && <AdventureMap map={view.map} currentId={view.scene?.placeId ?? null} />}
 
       {c && (
         <Panel className="p-4">

@@ -15,7 +15,7 @@ const TONE_SHORT: Record<string, string> = { heroic: "Kahramanca", dark: "Karanl
 
 export default async function AdventurePage() {
   const user = await requireUser();
-  const [ai, characters, sessions] = await Promise.all([
+  const [ai, characters, sessions, worlds] = await Promise.all([
     aiStatus(user.id),
     db.character.findMany({ where: { ownerId: user.id }, include: { classes: true }, orderBy: { updatedAt: "desc" } }),
     db.gameSession.findMany({
@@ -23,6 +23,7 @@ export default async function AdventurePage() {
       orderBy: { lastPlayedAt: "desc" },
       select: { id: true, mode: true, title: true, status: true, tone: true, lastPlayedAt: true, pendingRoll: true, character: { select: { name: true, level: true } }, _count: { select: { dmMessages: true, events: true } } },
     }),
+    db.world.findMany({ where: { ownerId: user.id }, orderBy: { updatedAt: "desc" }, select: { id: true, name: true } }),
   ]);
   const aiReady = ai.configured && ai.supported;
   const living = characters.filter((c) => c.deathSaveFailures < 3);
@@ -64,6 +65,7 @@ export default async function AdventurePage() {
           ) : (
             <NewAdventureForm
               aiReady={aiReady}
+              worlds={worlds}
               aiLabel={ai.configured ? ai.providerLabel : null}
               modules={ADVENTURE_MODULES.map((m) => ({ key: m.key, title: m.title, summary: m.summary, levels: `${m.levelRange[0]}–${m.levelRange[1]}`, minutes: m.estimatedMinutes }))}
               characters={living.map((c) => ({ id: c.id, label: `${c.name} — Sv. ${c.level} ${CLASSES[c.classes[0]?.classKey ?? ""]?.name ?? ""}` }))}

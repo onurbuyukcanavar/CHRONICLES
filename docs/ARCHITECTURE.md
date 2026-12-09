@@ -35,6 +35,8 @@ bu yüzden hem sunucuda (yetkili hesap) hem istemcide (anlık önizleme) aynı k
 | `checks.ts` | Yetenek kontrolü, saldırı, hasarlı kurtarma, inisiyatif sıralaması. |
 | `progression.ts` | Seviye atlama planı (CP, alt sınıf, YPA, yeni özellikler, yuvalar, seçimler). |
 | `spellcasting.ts` | Yuva tabloları (tam/yarım/anlaşma), harcama/yenileme, büyü zarı ölçekleme. |
+| `atmosphere.ts` | Sahne parametrelerinin normalleştirilmesi, görsel tema (palet, vinyet, parçacık, şimşek, titreşim) ve ses profili türetme. |
+| `map.ts` | Keşif düzeyleri (geri gitmez), oyuncu harita görünümü (sis perdesi, sır/gizli bağlantı ayıklama), koordinat sınırlama. |
 | `encounter.ts` | SRD canavar örnekleme, inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si. |
 
 Testler `src/engine/__tests__` ve `src/ai/__tests__` altında; `sequenceRng` ile zar sonuçları sabitlenir,
@@ -98,6 +100,23 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
 - Her modül `validateModule` ile testte doğrulanır: kırık bağlantı, ulaşılamayan sahne, koşulsuz çıkışı
   olmayan sahne, tekrarlanarak ödül toplanabilen seçim, geçersiz SRD canavar/eşya/beceri/durum anahtarı.
 
+## Dünya, harita ve atmosfer (Phase 3)
+
+- **Ayrık katmanlar:** harita görseli (`GameMap`, ileride `imageAssetId`), koordinatlar (`MapMarker`) ve oyun verisi
+  (`Location`, `LocationLink`) ayrı tablolardır. Bir mekân haritada olmadan da var olabilir.
+- **Harita kaynağı:** hazır maceralar kod içindeki dünya şablonlarını (`src/content/worlds`) kullanır; Serbest Macera
+  kullanıcının dünyasını (`GameSession.worldId`). İkisi de `WorldMapData` biçimine dönüştürülür (`src/server/world/discovery.ts`).
+- **Keşif:** `Discovery` tablosunda oturum başına (`entityType=location`) tutulur; `revealLocations` yalnızca yükseltir.
+  Oyuncu görünümü `playerMapView` ile sunucuda üretilir ve `publicView.map` olarak gider; DM görünümü (`/api/worlds/:id`)
+  yalnızca dünyanın sahibine döner.
+- **Keşif tetikleyicileri:** hazır macerada sahnenin `place` alanı (girişte "Bilinen") ve `reveal` etkisi; AI DM'de
+  `set_scene` konumunun dünya mekânıyla eşleşmesi ve `reveal_location` aracı. Eşleşmeyen ad reddedilir.
+- **Atmosfer:** sahne JSON'u (`GameSession.scene`) zaman, hava, sıcaklık, görüş, mekân türü, ses profili ve `placeId`
+  taşır. İstemci `visualTheme`/`soundProfileFor` ile görseli ve sesi türetir (`SceneAtmosphere`).
+- **Ses motoru (`src/audio/ambience.ts`):** Web Audio ile gürültü tabanlı katmanlar, rastgele olay zamanlayıcıları,
+  oluşturulmuş yankı ve ölçek tabanlı üretken müzik; katman değişimleri yumuşak geçişlidir. Dosya yok; ileride lisanslı
+  dosyalar `Asset`/`AudioProfile` üzerinden aynı katman arayüzüne bağlanabilir.
+
 ## Sunucu ve güvenlik
 
 - **Kimlik:** bcrypt parola özeti; veritabanı oturumu; çerezde rastgele jeton, DB'de yalnızca SHA-256 özeti (`httpOnly`, `sameSite=lax`).
@@ -105,7 +124,8 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
 - **Mekanik eylemler:** `POST /api/characters/:id/actions` — zod ile ayrımlı birleşim; her eylem motor fonksiyonundan geçer, transaction içinde yazılır ve `AuditLog`'a kaydedilir.
 - **Zarlar:** tüm atışlar sunucuda `crypto.randomInt` ile yapılır ve `DiceRoll` tablosuna yazılır. Yetenek puanı atışları HMAC ile imzalanır; istemci sahte havuz gönderemez.
 - **AI anahtarları:** `.env` veya kullanıcı başına AES-256-GCM şifreli `AiCredential`. Anahtar hiçbir zaman istemciye dönmez; arayüz yalnızca "kayıtlı" bilgisini görür.
-- **DM gizliliği (Phase 3–4 için hazır şema):** gizli alanlar (`dmNotes`, `isHidden`, `secret`) ayrı sütunlarda tutulur; oyuncuya giden sorgular bunları seçmez.
+- **DM gizliliği:** gizli alanlar (`secrets`, `isHidden`, `secret`) ayrı sütunlarda tutulur. Oyuncu haritası sunucuda keşif filtresinden geçer; sırlar, gizli mekânlar (keşfedilmedikçe) ve gizli bağlantılar istemciye hiç gönderilmez.
+- **Dünya sahipliği:** tüm dünya/mekân/bağlantı işlemleri `getOwnedWorld` üzerinden; bağlantının iki ucu da aynı dünyada olmalı. Dünya değişiklikleri `AuditLog`'a (`entityType=World`) yazılır.
 
 ## Veri modeli
 

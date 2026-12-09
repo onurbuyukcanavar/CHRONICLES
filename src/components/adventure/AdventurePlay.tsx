@@ -5,6 +5,7 @@ import { Dices, Send } from "lucide-react";
 import { Button, ButtonLink, Panel, Textarea } from "@/components/ui";
 import type { AdventureView } from "@/server/dm/state";
 import type { PublicEvent } from "@/ai/loop";
+import type { Volumes } from "@/audio/ambience";
 import { AdventureSidebar, Entry, EventCard } from "./AdventureParts";
 import { Narration } from "./Narration";
 
@@ -18,7 +19,7 @@ type StreamEvent =
 
 const MODE: Record<string, string> = { advantage: "Avantajlı", disadvantage: "Dezavantajlı" };
 
-export function AdventurePlay({ initial, aiReady }: { initial: AdventureView; aiReady: boolean }) {
+export function AdventurePlay({ initial, aiReady, volumes }: { initial: AdventureView; aiReady: boolean; volumes: Volumes }) {
   const [view, setView] = useState(initial);
   const [live, setLive] = useState<{ text: string; events: PublicEvent[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,7 +167,7 @@ export function AdventurePlay({ initial, aiReady }: { initial: AdventureView; ai
         </form>
       </section>
 
-      <AdventureSidebar view={view} />
+      <AdventureSidebar view={view} volumes={volumes} />
     </div>
   );
 }

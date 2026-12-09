@@ -103,3 +103,27 @@ Ollama'nın yerel `/api/chat` uç noktası akışlı NDJSON ve fonksiyon araçla
 sunucunun gerçekten yüklü modelleri arasından seçilir. Küçük bağlam pencereleri için sıkıştırma eşiği
 ~40 bin karakterdir. Her AI oturumu başladığı sağlayıcıya sabitlenir (`GameSession.aiProvider`); kullanıcı
 sonradan Ayarlar'ı değiştirse de eski geçmiş başka bir sağlayıcıya gönderilmez.
+
+### 19. Ses dosyası yerine üretken ses
+Telifli ses kullanmama şartı ve "ilk sürümden itibaren çalışan atmosfer" hedefi için ortam sesleri ve müzik Web Audio
+ile tarayıcıda sentezlenir (gürültü + filtre + LFO + rastgele olaylar; ölçek tabanlı müzik). Avantaj: sıfır lisans riski,
+sıfır indirme, sahneye göre anlık karışım. Bedel: gerçekçilik kayıt kadar yüksek değil. Katman arayüzü (`SoundLayerKind`)
+sabit tutuldu; lisanslı/açık lisanslı kayıtlar ileride `Asset` üzerinden aynı katmanlara bağlanabilir. Ses yalnızca
+kullanıcı düğmeye basınca başlar (otomatik oynatma politikası).
+
+### 20. Keşif oturuma özgüdür ve sunucuda filtrelenir
+Keşif düzeyi karakterde değil oyun oturumunda (`Discovery`) tutulur: aynı dünyada iki farklı macera farklı haritalar
+görür ve ileride çok oyunculu oturumda ortak harita doğal olarak paylaşılır. Oyuncuya giden harita `playerMapView` ile
+sunucuda üretilir; istemcide gizleme yapılmaz, böylece sırlar ve gizli yerler ağ trafiğinde de görünmez. Düzey asla
+geri gitmez.
+
+### 21. Hazır maceralar kod içi dünya şablonu kullanır
+Hazır maceraların haritası veritabanına değil, sürüm kontrolündeki şablona (`src/content/worlds`) bağlıdır; böylece
+modül doğrulayıcısı (`validateModule`) sahne mekânlarını ve `reveal` etkilerini testte denetleyebilir ve her kullanıcıda
+aynı içerik çalışır. Kullanıcı şablonu Dünya Kütüphanesi'ne kopyalayıp kendi dünyası olarak düzenleyebilir.
+
+### 22. AI DM dünya mekânlarını adla eşler
+Model kimlik ezberlemek yerine mekân adlarını kullanır: `set_scene.location` birebir (Türkçe büyük/küçük harf duyarsız)
+eşleşirse konum işaretlenir; `reveal_location` yalnızca listedeki adları kabul eder, aksi hâlde hata döner ve model
+düzeltir. Dünya özeti sistem istemine bir kez, kırpılarak (en çok 60 mekân, 80 yol) eklenir; DM sırları yalnızca
+sunucu tarafı istemde bulunur.

@@ -136,7 +136,7 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
       <div className="space-y-6">
         <Panel className="p-5">
           <PanelTitle icon={<Volume2 size={14} />}>Ses</PanelTitle>
-          <p className="mb-4 text-sm text-text-muted">Sesler tarayıcı izinleri nedeniyle yalnızca sen başlattığında çalar (Phase 3 atmosfer motoru).</p>
+          <p className="mb-4 text-sm text-text-muted">Sesler tarayıcı izinleri nedeniyle yalnızca macera ekranında “Sesi aç” dediğinde çalar. Tüm ortam sesleri ve müzik tarayıcıda üretilir; ses dosyası kullanılmaz.</p>
           <div className="space-y-3">
             {vol("masterVolume", "Ana ses")}
             {vol("musicVolume", "Müzik")}

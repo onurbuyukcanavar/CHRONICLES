@@ -49,7 +49,24 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
 - **Phase 0 — Temel altyapı:** tamamlandı
 - **Phase 1 — Karakterler ve kurallar:** tamamlandı
 - **Phase 2 — Solo Macera (Hazır Macera + AI DM), yerel model desteği ve Macera Günlüğü:** tamamlandı
-- Phase 3–5: yol haritası sayfalarında listelenir (Dünyalar, DM Stüdyosu, Macera Atölyesi)
+- **Phase 3 — Dünya & Atmosfer:** tamamlandı (Dünya Kütüphanesi, harita düzenleyici, keşif ve sis perdesi, atmosfer motoru, üretken ses)
+- Phase 4–5: yol haritası sayfalarında listelenir (DM Stüdyosu, Macera Atölyesi)
+
+## Dünyalar, harita ve atmosfer
+
+- **Dünya Kütüphanesi** (`/worlds`): boş bir dünya kur ya da hazır *Karaçam Vadisi* bölgesini kopyala. Dünya bilgileri
+  (tarihçe, coğrafya, mitoloji, büyü düzeni…), mekânlar (şehir, köy, han, zindan, orman… 15 tür), yollar/patikalar/gizli
+  geçitler ve DM sırları düzenlenir. Mekânlar haritada sürüklenerek taşınır, "Mekân ekle" ile haritaya tıklanarak eklenir.
+- **Keşif ve sis perdesi:** her macerada mekânlar *Bilinmeyen → Keşfedilmiş → Bilinen* düzeylerinde açılır.
+  Keşfedilmiş yerde yalnızca ad ve özet, bilinen yerde açıklama ve tarihçe görünür. Gizli mekânlar, gizli yollar ve
+  DM sırları oyuncuya hiçbir zaman gönderilmez; filtreleme sunucuda yapılır.
+- **Serbest Macera'da kendi dünyan:** yeni macerada dünyanı seçersen AI DM mekânlarını kullanır; sahne bir mekâna
+  taşınınca haritada işaretlenir, DM `reveal_location` ile duyduğun yerleri açar.
+- **Atmosfer motoru:** her sahnenin zamanı, havası, sıcaklığı, ışığı, görüşü, ruh hâli ve mekân türünden renk paleti,
+  ışık, parçacıklar (yağmur, kar, sis, kor, ateş böcekleri…), şimşek ve ses profili türetilir.
+- **Ses:** yağmur, rüzgâr, ateş, orman, kuşlar, dalgalar, mağara, şehir, kalabalık, savaş, gerilim, gece böcekleri ve
+  altı modlu müzik tarayıcıda Web Audio ile **üretilir** — hiçbir ses dosyası yoktur, telif sorunu yoktur. Ses yalnızca
+  "Sesi aç" düğmesiyle başlar; ana ses, ortam, müzik ve efekt seviyeleri ayrı ayarlanır ve kaydedilir.
 
 ### Serbest Macera (AI DM) nasıl çalışır?
 

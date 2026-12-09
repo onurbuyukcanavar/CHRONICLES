@@ -192,3 +192,22 @@ body {
   .field:focus { outline: none; border-color: var(--color-gold-dim); box-shadow: 0 0 0 3px rgba(201, 164, 92, 0.15); }
   .field:disabled { opacity: 0.5; }
 }
+
+/* Atmosfer motoru: titreşen ışık ve şimşek */
+@keyframes atmo-flicker {
+  0%, 100% { opacity: 0.85; }
+  20% { opacity: 1; }
+  45% { opacity: 0.7; }
+  70% { opacity: 0.95; }
+}
+@keyframes atmo-lightning {
+  0%, 91%, 94%, 100% { opacity: 0; }
+  92% { opacity: 0.55; }
+  93% { opacity: 0.1; }
+  95% { opacity: 0.35; }
+}
+.atmo-flicker { animation: atmo-flicker 1.7s ease-in-out infinite; }
+.atmo-lightning { animation: atmo-lightning 9s linear infinite; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .atmo-flicker, .atmo-lightning { animation: none; opacity: 0; }
+}

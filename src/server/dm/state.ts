@@ -11,6 +11,7 @@ import type { DmToolInput } from "@/ai/dm-tools";
 import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/characters";
 import { db } from "@/server/db";
 import { describeRoll } from "./execute";
+import { playerSessionMap } from "@/server/world/discovery";
 
 export const SUMMARY_MARKER = "[ÖNCEKİ BÖLÜMLERİN ÖZETİ]";
 export const OPENING_MARKER = "[OTURUM BAŞLANGICI]";
@@ -138,16 +139,33 @@ export async function buildTranscript(sessionId: string): Promise<TranscriptEntr
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
 
+/** Oyuncuya görünür sahne atmosferi (AI DM set_scene veya hazır macera sahnesinden). */
+export interface PublicScene {
+  title: string;
+  location: string;
+  mood: string;
+  lighting: string;
+  weather: string | null;
+  timeOfDay: string;
+  temperature?: string | null;
+  visibility?: string | null;
+  locationKind?: string | null;
+  sound?: string | null;
+  /** Haritadaki mekân kimliği (kahramanın bulunduğu yer) */
+  placeId?: string | null;
+}
+
 export async function publicView(sessionId: string, userId: string) {
   const session = await db.gameSession.findFirst({
     where: { id: sessionId, ownerId: userId },
-    select: { id: true, mode: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true },
+    select: { id: true, mode: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true, worldId: true, flags: true },
   });
   if (!session) return null;
-  const [character, combat, transcript] = await Promise.all([
+  const [character, combat, transcript, map] = await Promise.all([
     session.characterId ? db.character.findFirst({ where: { id: session.characterId, ownerId: userId }, include: { conditions: true, spellSlots: { orderBy: { slotLevel: "asc" } }, classes: true } }) : null,
     loadCombat(sessionId),
     buildTranscript(sessionId),
+    playerSessionMap(session),
   ]);
 
   let rollRequest: PublicRollRequest | null = null;
@@ -184,7 +202,9 @@ export async function publicView(sessionId: string, userId: string) {
     premise: session.premise,
     tone: session.tone,
     difficulty: session.difficulty,
-    scene: session.scene as { title: string; location: string; mood: string; lighting: string; weather: string | null; timeOfDay: string } | null,
+    scene: session.scene as PublicScene | null,
+    /** Keşif filtresinden geçmiş oyuncu haritası (yoksa null) */
+    map,
     character: character
       ? {
           id: character.id, name: character.name, level: character.level, classKey: character.classes[0]?.classKey ?? null,

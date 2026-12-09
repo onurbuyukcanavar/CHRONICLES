@@ -29,6 +29,39 @@ export const NARRATION = {
   rich: "Zengin ve atmosferik: 3-4 paragraf, duyusal ayrıntılar.",
 } as const;
 
+export interface PromptWorld {
+  name: string;
+  summary: string | null;
+  description: string | null;
+  atmosphere: string | null;
+  history: string | null;
+  locations: { name: string; kind: string; summary: string | null; description: string | null; secrets: string | null; isHidden: boolean }[];
+  links: { from: string; to: string; kind: string; isHidden: boolean }[];
+}
+
+const cut = (s: string | null | undefined, n: number) => (s ? (s.length > n ? s.slice(0, n) + "…" : s) : "");
+
+/** Kullanıcının dünyası — DM (AI) sırları bilir; oyuncuya ancak keşfedilince açıklar. Bağlam şişmesin diye kırpılır. */
+function worldSection(w: PromptWorld) {
+  const locs = w.locations.slice(0, 60).map((l) => {
+    const bits = [`- ${l.name} [${l.kind}]${l.isHidden ? " (GİZLİ)" : ""}${l.summary ? `: ${cut(l.summary, 160)}` : ""}`];
+    if (l.description) bits.push(`  Ayrıntı: ${cut(l.description, 300)}`);
+    if (l.secrets) bits.push(`  DM sırrı: ${cut(l.secrets, 300)}`);
+    return bits.join("\n");
+  });
+  const links = w.links.slice(0, 80).map((k) => `- ${k.from} ↔ ${k.to} (${k.kind}${k.isHidden ? ", gizli" : ""})`);
+  return `# Dünya: ${w.name}
+${[cut(w.summary, 300), cut(w.description, 800), w.atmosphere && `Atmosfer: ${cut(w.atmosphere, 300)}`, w.history && `Tarihçe: ${cut(w.history, 600)}`].filter(Boolean).join("\n")}
+Macera bu dünyada geçer. Aşağıdaki mekânları kullan ve onlarla tutarlı kal; gerekirse yeni küçük yerler uydurabilirsin ama bunlar haritada görünmez.
+- Sahne bu mekânlardan birinde geçiyorsa set_scene.location alanına mekânın adını birebir yaz (haritada kahramanın konumu böyle işaretlenir).
+- Oyuncu bir mekânı duyduğunda/öğrendiğinde reveal_location(level=discovered), bizzat tanıdığında level=known çağır.
+- (GİZLİ) mekânlardan ve DM sırlarından oyuncu kendisi keşfetmeden bahsetme.
+## Mekânlar
+${locs.join("\n") || "(henüz mekân yok)"}
+## Yollar
+${links.join("\n") || "(yok)"}`;
+}
+
 export function buildSystemPrompt(opts: {
   character: FullCharacter;
   premise: string | null;
@@ -36,6 +69,7 @@ export function buildSystemPrompt(opts: {
   difficulty: Difficulty;
   narrationStyle: string;
   itemKeys: string[];
+  world?: PromptWorld | null;
 }) {
   const c = opts.character;
   const cls = CLASSES[c.classes[0]?.classKey ?? ""];
@@ -89,7 +123,7 @@ ${c.appearance ? `Görünüş: ${c.appearance}\n` : ""}${persona}
 # Macera
 ${opts.premise ? `Oyuncunun istediği macera: ${opts.premise}` : "Oyuncu belirli bir fikir vermedi: karakterin geçmişinden ve hedeflerinden beslenen özgün bir macera başlat."}
 
-# Kullanılabilir SRD canavarları (start_combat anahtarları)
+${opts.world ? worldSection(opts.world) + "\n\n" : ""}# Kullanılabilir SRD canavarları (start_combat anahtarları)
 ${monsterList}
 
 # Katalog eşya anahtarları (give_item)

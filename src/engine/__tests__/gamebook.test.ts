@@ -83,3 +83,44 @@ describe("validateModule", () => {
     expect(validateModule(m3).join()).toContain('"once" olmalı');
   });
 });
+
+describe("dünya ve atmosfer doğrulaması", () => {
+  const base = (): AdventureModule => ({
+    key: "t", title: "T", summary: "", levelRange: [1, 1], estimatedMinutes: 1, start: "a", world: "karacam-vadisi",
+    scenes: [
+      { id: "a", title: "A", location: "", place: "karacam-koyu", mood: "calm", lighting: "bright", timeOfDay: "noon", text: "", choices: [{ id: "git", label: "Git", goto: "b" }] },
+      { id: "b", title: "B", location: "", mood: "calm", lighting: "bright", timeOfDay: "noon", text: "", choices: [], ending: { kind: "victory", title: "Son" } },
+    ],
+  });
+
+  it("geçerli mekân ve açma etkilerini kabul eder", () => {
+    const m = base();
+    m.scenes[0].onEnter = [{ type: "reveal", location: "degirmen", level: "discovered" }];
+    m.scenes[0].weather = "rain";
+    m.scenes[0].sound = "tavern";
+    expect(validateModule(m)).toEqual([]);
+  });
+
+  it("bilinmeyen mekânı, dünyasız açma etkisini, ses profilini ve hava durumunu yakalar", () => {
+    const m = base();
+    m.scenes[0].place = "atlantis";
+    m.scenes[0].onEnter = [{ type: "reveal", location: "yok-boyle-yer", level: "known" }];
+    m.scenes[0].sound = "disko";
+    (m.scenes[0] as { weather?: string }).weather = "asit yağmuru";
+    const errs = validateModule(m).join("\n");
+    expect(errs).toContain('bilinmeyen mekân "atlantis"');
+    expect(errs).toContain('bilinmeyen mekân "yok-boyle-yer"');
+    expect(errs).toContain('bilinmeyen ses profili "disko"');
+    expect(errs).toContain("bilinmeyen hava");
+
+    const noWorld = base();
+    delete noWorld.world;
+    noWorld.scenes[0].place = undefined;
+    noWorld.scenes[0].onEnter = [{ type: "reveal", location: "degirmen", level: "known" }];
+    expect(validateModule(noWorld).join()).toContain("dünyası olmayan modülde mekân açılamaz");
+  });
+
+  it("hazır macera sahnelerinin hepsi bir harita mekânına bağlı", () => {
+    for (const mod of ADVENTURE_MODULES.filter((x) => x.world)) for (const s of mod.scenes) expect(s.place, `${mod.key}/${s.id}`).toBeTruthy();
+  });
+});

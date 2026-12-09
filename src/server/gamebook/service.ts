@@ -21,6 +21,9 @@ import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/charac
 import { db } from "@/server/db";
 import { executeTool, resolvePlayerRoll, type DmContext } from "@/server/dm/execute";
 import { loadCombat, publicView } from "@/server/dm/state";
+import { WORLD_TEMPLATES } from "@/content/worlds";
+import { DISCOVERY_LABELS, type DiscoveryLevel } from "@/engine/map";
+import { revealLocations } from "@/server/world/discovery";
 
 const running = new Set<string>();
 const MAX_MONSTER_TURNS = 30;
@@ -33,6 +36,15 @@ export type GamebookAction =
   | { type: "flee" };
 
 // ─────────────────────────────── yardımcılar ───────────────────────────────
+
+/** Oturumda saklanan sahne atmosferi (AI DM'in set_scene biçimiyle aynı). */
+function sceneJson(mod: AdventureModule, scene: Scene) {
+  const kind = scene.place && mod.world ? WORLD_TEMPLATES[mod.world]?.locations.find((l) => l.key === scene.place)?.kind ?? null : null;
+  return {
+    title: scene.title, location: scene.location, mood: scene.mood, lighting: scene.lighting, timeOfDay: scene.timeOfDay,
+    weather: scene.weather ?? null, temperature: scene.temperature ?? null, visibility: scene.visibility ?? null, locationKind: kind, sound: scene.sound ?? null, placeId: scene.place ?? null,
+  };
+}
 
 class Runner {
   constructor(public ctx: DmContext, public mod: AdventureModule, public state: GamebookState, public sceneId: string) {}
@@ -84,6 +96,9 @@ class Runner {
         case "flag":
           this.state.flags[e.flag] = e.value ?? true;
           break;
+        case "reveal":
+          await this.reveal(e.location, e.level);
+          break;
         case "journal": {
           const scene = sceneById(this.mod, this.sceneId);
           await db.journalEntry.create({
@@ -96,6 +111,16 @@ class Runner {
     }
   }
 
+  /** Haritada mekân açar; yalnızca düzey yükseldiyse oyuncuya bildirim gösterir. */
+  async reveal(locationKey: string, level: Exclude<DiscoveryLevel, "unknown">) {
+    const changed = await revealLocations(this.ctx.sessionId, [{ id: locationKey, level }]);
+    const loc = this.mod.world ? WORLD_TEMPLATES[this.mod.world]?.locations.find((l) => l.key === locationKey) : undefined;
+    for (const c of changed) {
+      if (!loc) continue;
+      await this.event({ kind: "info", title: c.previous === "unknown" ? `Haritaya eklendi: ${loc.name}` : `Artık biliyorsun: ${loc.name}`, detail: DISCOVERY_LABELS[c.level], tone: "neutral" });
+    }
+  }
+
   async enterScene(id: string) {
     const scene = sceneById(this.mod, id);
     if (!scene) throw new Error(`Sahne yok: ${id}`);
@@ -103,9 +128,10 @@ class Runner {
     this.sceneId = id;
     await db.gameSession.update({
       where: { id: this.ctx.sessionId },
-      data: { currentSceneId: id, inGameTime: scene.timeOfDay, scene: { title: scene.title, location: scene.location, mood: scene.mood, lighting: scene.lighting, weather: null, timeOfDay: scene.timeOfDay } },
+      data: { currentSceneId: id, inGameTime: scene.timeOfDay, scene: sceneJson(this.mod, scene) },
     });
     await this.narrate(scene.text, scene.title);
+    if (scene.place) await this.reveal(scene.place, "known");
     if (first) {
       this.state.visited.push(id);
       await this.applyEffects(scene.onEnter);

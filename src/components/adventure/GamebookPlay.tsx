@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { BookOpen, Crosshair, Dices, Footprints, FlaskConical, ScrollText, Sparkles, Swords, Trophy } from "lucide-react";
 import { Badge, Button, ButtonLink, Field, Panel, Select, cx } from "@/components/ui";
 import type { GamebookView } from "@/server/gamebook/service";
+import type { Volumes } from "@/audio/ambience";
 import { AdventureSidebar, Entry } from "./AdventureParts";
 
 type Action =
@@ -16,7 +17,7 @@ type Action =
 
 const ENDING_TONE = { victory: "border-emerald/50", defeat: "border-bordo-bright/50", neutral: "border-line" } as const;
 
-export function GamebookPlay({ initial }: { initial: GamebookView }) {
+export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volumes: Volumes }) {
   const [view, setView] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,7 +155,7 @@ export function GamebookPlay({ initial }: { initial: GamebookView }) {
         </div>
       </section>
 
-      <AdventureSidebar view={view} />
+      <AdventureSidebar view={view} volumes={volumes} />
     </div>
   );
 }

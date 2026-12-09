@@ -4,6 +4,7 @@
 import { z } from "zod";
 import { ABILITIES, CONDITIONS, SKILL_KEYS, type Skill } from "@/content/srd/core";
 import { MONSTERS } from "@/content/srd/monsters";
+import { LOCATION_KINDS, SOUND_PROFILES, TEMPERATURES, VISIBILITIES, WEATHERS } from "@/engine/atmosphere";
 
 const ability = z.enum(ABILITIES);
 const skill = z.enum(SKILL_KEYS as [Skill, ...Skill[]]);
@@ -65,8 +66,16 @@ export const ToolInputs = {
     location: z.string().min(1).max(80),
     mood: z.enum(["calm", "mysterious", "tense", "dangerous", "combat", "festive", "somber", "eerie"]),
     lighting: z.enum(["bright", "dim", "dark"]),
-    weather: z.string().max(40).optional(),
+    weather: z.enum(WEATHERS).optional(),
     time_of_day: z.enum(["dawn", "morning", "noon", "afternoon", "dusk", "night", "midnight"]),
+    temperature: z.enum(TEMPERATURES).optional(),
+    visibility: z.enum(VISIBILITIES).optional(),
+    location_kind: z.enum(LOCATION_KINDS).optional(),
+    sound: z.enum(Object.keys(SOUND_PROFILES) as [string, ...string[]]).optional(),
+  }),
+  reveal_location: z.object({
+    name: z.string().min(1).max(80),
+    level: z.enum(["discovered", "known"]),
   }),
 } as const;
 
@@ -221,10 +230,25 @@ export const DM_TOOLS: DmToolDef[] = [
         location: str("Konum adı"),
         mood: str("Ruh hâli", { enum: ["calm", "mysterious", "tense", "dangerous", "combat", "festive", "somber", "eerie"] }),
         lighting: str("Işık", { enum: ["bright", "dim", "dark"] }),
-        weather: str("Hava durumu"),
+        weather: str("Hava durumu", { enum: [...WEATHERS] }),
         time_of_day: str("Günün zamanı", { enum: ["dawn", "morning", "noon", "afternoon", "dusk", "night", "midnight"] }),
+        temperature: str("Sıcaklık", { enum: [...TEMPERATURES] }),
+        visibility: str("Görüş mesafesi", { enum: [...VISIBILITIES] }),
+        location_kind: str("Mekân türü (görsel tema ve ortam sesi bundan türetilir)", { enum: [...LOCATION_KINDS] }),
+        sound: str("İsteğe bağlı hazır ses profili; verilmezse atmosferden türetilir", { enum: Object.keys(SOUND_PROFILES) }),
       },
       ["title", "location", "mood", "lighting", "time_of_day"],
+    ),
+  },
+  {
+    name: "reveal_location",
+    description: "Oyuncu dünya haritasındaki bir mekânı öğrendiğinde (söylenti, harita, yol tarifi → discovered; bizzat görüp tanıdığında → known) haritasında aç. Yalnızca '# Dünya' bölümündeki mekân adlarıyla çalışır. Keşif düzeyi geri alınamaz.",
+    input_schema: obj(
+      {
+        name: str("Mekânın dünya listesindeki adı (birebir)"),
+        level: str("Keşif düzeyi", { enum: ["discovered", "known"] }),
+      },
+      ["name", "level"],
     ),
   },
 ];

@@ -20,6 +20,8 @@ import { abilityModifier, levelForXp, XP_THRESHOLDS, xpForNextLevel } from "@/en
 import { scaleSpellDice } from "@/engine/spellcasting";
 import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/characters";
 import { serverRng } from "@/server/crypto";
+import { revealLocations } from "@/server/world/discovery";
+import { DISCOVERY_LABELS } from "@/engine/map";
 import { db } from "@/server/db";
 
 export interface DmContext {
@@ -356,11 +358,45 @@ async function run(ctx: DmContext, name: DmToolName, raw: unknown): Promise<Tool
       return remember(ctx, raw as DmToolInput<"remember">);
     case "set_scene": {
       const a = raw as DmToolInput<"set_scene">;
-      const scene = { title: a.title, location: a.location, mood: a.mood, lighting: a.lighting, weather: a.weather ?? null, timeOfDay: a.time_of_day };
+      // Sahne dünyadaki bir mekânda geçiyorsa o mekân haritada "Bilinen" olur ve türü görsel temayı belirler.
+      const place = await findWorldLocation(ctx.sessionId, a.location);
+      const scene = {
+        title: a.title, location: a.location, mood: a.mood, lighting: a.lighting, weather: a.weather ?? null, timeOfDay: a.time_of_day,
+        temperature: a.temperature ?? null, visibility: a.visibility ?? null, locationKind: a.location_kind ?? place?.kind ?? null, sound: a.sound ?? null, placeId: place?.id ?? null,
+      };
       await db.gameSession.update({ where: { id: ctx.sessionId }, data: { scene, inGameTime: a.time_of_day } });
-      return ok("Sahne güncellendi.", [{ kind: "scene", title: a.title, detail: a.location, tone: "neutral" }]);
+      const events: PublicEvent[] = [{ kind: "scene", title: a.title, detail: a.location, tone: "neutral" }];
+      if (place) events.push(...(await revealEvents(ctx.sessionId, place, "known")));
+      return ok("Sahne güncellendi." + (place ? ` Konum dünya haritasındaki "${place.name}" ile eşleşti.` : ""), events);
+    }
+    case "reveal_location": {
+      const a = raw as DmToolInput<"reveal_location">;
+      const place = await findWorldLocation(ctx.sessionId, a.name);
+      if (!place) reject(`"${a.name}" dünya listesinde yok. Yalnızca '# Dünya' bölümündeki mekân adlarını kullan.`);
+      const events = await revealEvents(ctx.sessionId, place!, a.level);
+      return ok(events.length ? `"${place!.name}" haritada açıldı (${a.level}).` : `"${place!.name}" zaten bu düzeyde biliniyor.`, events);
     }
   }
+}
+
+/** Oturumun dünyasında adı eşleşen mekân (büyük/küçük harf ve Türkçe i/İ duyarsız). */
+async function findWorldLocation(sessionId: string, name: string) {
+  const s = await db.gameSession.findUnique({ where: { id: sessionId }, select: { worldId: true } });
+  if (!s?.worldId) return null;
+  const norm = (x: string) => x.trim().toLocaleLowerCase("tr");
+  const locs = await db.location.findMany({ where: { worldId: s.worldId }, select: { id: true, name: true, kind: true } });
+  const n = norm(name);
+  return locs.find((l) => norm(l.name) === n) ?? locs.find((l) => n.includes(norm(l.name)) && norm(l.name).length >= 4) ?? null;
+}
+
+async function revealEvents(sessionId: string, place: { id: string; name: string }, level: "discovered" | "known"): Promise<PublicEvent[]> {
+  const changed = await revealLocations(sessionId, [{ id: place.id, level }]);
+  return changed.map((c) => ({
+    kind: "info" as const,
+    title: c.previous === "unknown" ? `Haritaya eklendi: ${place.name}` : `Artık biliyorsun: ${place.name}`,
+    detail: DISCOVERY_LABELS[c.level],
+    tone: "neutral" as const,
+  }));
 }
 
 async function grantXp(c: FullCharacter, amount: number, reason: string): Promise<ToolOutcome> {

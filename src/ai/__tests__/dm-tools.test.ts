@@ -59,3 +59,12 @@ describe("parseToolInput", () => {
     expect(isDmTool("delete_database")).toBe(false);
   });
 });
+
+describe("dünya araçları", () => {
+  it("set_scene yeni atmosfer alanlarını doğrular; reveal_location düzey ister", () => {
+    expect(parseToolInput("set_scene", { title: "Liman", location: "Kül Limanı", mood: "somber", lighting: "dim", time_of_day: "night", weather: "rain", temperature: "cold", visibility: "limited", location_kind: "port", sound: "harbor" }).ok).toBe(true);
+    expect(parseToolInput("set_scene", { title: "Liman", location: "Kül Limanı", mood: "somber", lighting: "dim", time_of_day: "night", weather: "hafif çisenti" }).ok).toBe(false);
+    expect(parseToolInput("reveal_location", { name: "Kül Limanı", level: "known" }).ok).toBe(true);
+    expect(parseToolInput("reveal_location", { name: "Kül Limanı", level: "unknown" }).ok).toBe(false);
+  });
+});
