@@ -64,8 +64,9 @@ export async function worldMapData(worldId: string): Promise<WorldMapData | null
 
 /** Oturumun tam harita verisi (sunucu içi kullanım; istemciye asla doğrudan gönderilmez). */
 export async function sessionWorldMap(session: { mode: string; worldId: string | null; flags: unknown }): Promise<WorldMapData | null> {
-  if (session.mode === "gamebook") {
-    const moduleKey = (session.flags as { moduleKey?: string } | null)?.moduleKey;
+  const moduleKey = (session.flags as { moduleKey?: string } | null)?.moduleKey;
+  // Hazır macera şablon dünyası kullanır; DM Stüdyosu kampanyası (campaign:…) oturumun gerçek dünyasını.
+  if (session.mode === "gamebook" && !moduleKey?.startsWith("campaign:")) {
     const worldKey = moduleKey ? MODULE_BY_KEY[moduleKey]?.world : undefined;
     const t = worldKey ? WORLD_TEMPLATES[worldKey] : undefined;
     return t ? templateMapData(t) : null;

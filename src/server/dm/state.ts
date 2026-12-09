@@ -12,6 +12,8 @@ import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/charac
 import { db } from "@/server/db";
 import { describeRoll } from "./execute";
 import { playerSessionMap } from "@/server/world/discovery";
+import { playerNpcRelations, playerQuestLog } from "@/server/studio/progress";
+import { ATTITUDE_LABELS, attitudeOf } from "@/engine/npc";
 
 export const SUMMARY_MARKER = "[ÖNCEKİ BÖLÜMLERİN ÖZETİ]";
 export const OPENING_MARKER = "[OTURUM BAŞLANGICI]";
@@ -23,11 +25,38 @@ export async function loadCombat(sessionId: string) {
 const condTr = (k: string) => CONDITIONS[k as Condition]?.tr ?? k;
 
 /** DM'e giden güncel durum metni (her oyuncu eyleminden sonra role:"system" olarak eklenir). */
+/** Kampanya oturumu: görev durumları, NPC tutumları ve son AI turundan bu yana insan DM'in müdahaleleri. */
+async function campaignStateLines(sessionId: string, campaignId: string): Promise<string[]> {
+  const [quests, progress, relations, lastMsg] = await Promise.all([
+    db.quest.findMany({ where: { campaignId }, select: { id: true, name: true, objectives: { orderBy: { order: "asc" }, select: { id: true } } } }),
+    db.questProgress.findMany({ where: { gameSessionId: sessionId } }),
+    db.npcRelationship.findMany({ where: { gameSessionId: sessionId, targetType: "character" }, include: { npc: { select: { name: true } } } }),
+    db.dmMessage.findFirst({ where: { gameSessionId: sessionId }, orderBy: { seq: "desc" }, select: { createdAt: true } }),
+  ]);
+  const lines: string[] = [];
+  const byQuest = new Map(progress.map((p) => [p.questId, p]));
+  const qs = quests.map((q) => {
+    const p = byQuest.get(q.id);
+    const done = new Set(Array.isArray(p?.completedObjectives) ? (p!.completedObjectives as string[]) : []);
+    const marks = q.objectives.map((o, i) => (done.has(o.id) ? `${i + 1}✓` : `${i + 1}`)).join(" ");
+    return `${q.name}: ${p?.status ?? "unknown"}${marks ? ` [${marks}]` : ""}`;
+  });
+  if (qs.length) lines.push(`GÖREVLER: ${qs.join("; ")}`);
+  if (relations.length) lines.push(`NPC TUTUMLARI: ${relations.map((r) => `${r.npc.name} ${r.attitude} (${ATTITUDE_LABELS[attitudeOf(r.attitude)]})`).join("; ")}`);
+  const directives = await db.storyEvent.findMany({
+    where: { gameSessionId: sessionId, type: "dm-directive", ...(lastMsg ? { createdAt: { gt: lastMsg.createdAt } } : {}) },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+  });
+  for (const d of directives) lines.push(`DM MÜDAHALESİ: ${(d.payload as { text?: string } | null)?.text ?? d.summary}`);
+  return lines;
+}
+
 export async function dmStateText(sessionId: string, c: FullCharacter): Promise<string> {
   const [combat, memories, session] = await Promise.all([
     loadCombat(sessionId),
     db.memoryRecord.findMany({ where: { gameSessionId: sessionId, isActive: true, kind: { not: "summary" } }, orderBy: [{ importance: "desc" }, { createdAt: "desc" }], take: 30 }),
-    db.gameSession.findUnique({ where: { id: sessionId }, select: { scene: true } }),
+    db.gameSession.findUnique({ where: { id: sessionId }, select: { scene: true, campaignId: true } }),
   ]);
   const sheet = sheetFor(c);
   const cls = CLASSES[c.classes[0]?.classKey ?? ""];
@@ -61,6 +90,8 @@ export async function dmStateText(sessionId: string, c: FullCharacter): Promise<
       else lines.push(`- ${x.name} [id ${x.id}, ${x.refId}] init ${x.initiative}, CP ${x.hp}/${x.maxHp}, ZS ${x.ac}${x.isDefeated ? " — YERE SERİLDİ" : ""}${conds}`);
     }
   }
+
+  if (session?.campaignId) lines.push(...(await campaignStateLines(sessionId, session.campaignId)));
 
   if (memories.length) {
     lines.push("HAFIZA (önem sırasıyla):");
@@ -153,19 +184,23 @@ export interface PublicScene {
   sound?: string | null;
   /** Haritadaki mekân kimliği (kahramanın bulunduğu yer) */
   placeId?: string | null;
+  /** Sahnedeki NPC'ler (yalnızca ad; sırlar ayrı tutulur) */
+  npcs?: { id: string; name: string }[];
 }
 
 export async function publicView(sessionId: string, userId: string) {
   const session = await db.gameSession.findFirst({
     where: { id: sessionId, ownerId: userId },
-    select: { id: true, mode: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true, worldId: true, flags: true },
+    select: { id: true, mode: true, title: true, status: true, premise: true, tone: true, difficulty: true, scene: true, pendingRoll: true, characterId: true, aiModel: true, createdAt: true, worldId: true, flags: true, campaignId: true },
   });
   if (!session) return null;
-  const [character, combat, transcript, map] = await Promise.all([
+  const [character, combat, transcript, map, quests, npcs] = await Promise.all([
     session.characterId ? db.character.findFirst({ where: { id: session.characterId, ownerId: userId }, include: { conditions: true, spellSlots: { orderBy: { slotLevel: "asc" } }, classes: true } }) : null,
     loadCombat(sessionId),
     buildTranscript(sessionId),
     playerSessionMap(session),
+    session.campaignId ? playerQuestLog(sessionId) : [],
+    session.campaignId ? playerNpcRelations(sessionId) : [],
   ]);
 
   let rollRequest: PublicRollRequest | null = null;
@@ -217,6 +252,11 @@ export async function publicView(sessionId: string, userId: string) {
     combat: combat ? { round: combat.round, combatants: combatants! } : null,
     rollRequest,
     transcript,
+    /** Kampanya oturumlarında: başlamış görevler ve tanınan NPC'lerin tutumu (DM sırları hariç) */
+    quests,
+    npcs,
+    /** Kampanya oturumu: DM canlı müdahale edebilir, istemci periyodik yeniler */
+    live: !!session.campaignId,
   };
 }
 

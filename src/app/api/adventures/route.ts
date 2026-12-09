@@ -15,12 +15,14 @@ const aiSchema = z.object({
   difficulty: z.enum(Object.keys(DIFFICULTIES) as [keyof typeof DIFFICULTIES, ...(keyof typeof DIFFICULTIES)[]]),
   /** İsteğe bağlı: kullanıcının kendi dünyası (sahiplik sunucuda doğrulanır) */
   worldId: z.string().min(1).max(40).nullable().optional(),
+  /** İsteğe bağlı: DM Stüdyosu kampanyası (AI DM bağlamı) */
+  campaignId: z.string().min(1).max(40).nullable().optional(),
 });
 
 const gamebookSchema = z.object({
   mode: z.literal("gamebook"),
   characterId: z.string().min(1).max(40),
-  moduleKey: z.string().min(1).max(60),
+  moduleKey: z.string().min(1).max(60), // hazır modül anahtarı veya "campaign:<id>"
   title: z.string().trim().min(2).max(80).optional(),
 });
 

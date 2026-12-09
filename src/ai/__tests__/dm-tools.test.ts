@@ -68,3 +68,15 @@ describe("dünya araçları", () => {
     expect(parseToolInput("reveal_location", { name: "Kül Limanı", level: "unknown" }).ok).toBe(false);
   });
 });
+
+describe("kampanya araçları", () => {
+  it("görev, hedef ve NPC tutumu girdilerini doğrular", () => {
+    expect(parseToolInput("update_quest", { quest: "Kayıp Mektup", status: "completed" }).ok).toBe(true);
+    expect(parseToolInput("update_quest", { quest: "Kayıp Mektup", status: "unknown" }).ok).toBe(false);
+    expect(parseToolInput("complete_objective", { quest: "Kayıp Mektup", objective: 1 }).ok).toBe(true);
+    expect(parseToolInput("complete_objective", { quest: "Kayıp Mektup", objective: 0 }).ok).toBe(false);
+    expect(parseToolInput("npc_attitude", { npc: "Hancı", delta: 15, reason: "Yardım etti" }).ok).toBe(true);
+    expect(parseToolInput("npc_attitude", { npc: "Hancı", delta: 0, reason: "—" }).ok).toBe(false);
+    expect(parseToolInput("npc_attitude", { npc: "Hancı", delta: 90, reason: "Çok" }).ok).toBe(false);
+  });
+});

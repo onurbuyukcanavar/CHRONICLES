@@ -21,6 +21,7 @@ import { scaleSpellDice } from "@/engine/spellcasting";
 import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/characters";
 import { serverRng } from "@/server/crypto";
 import { revealLocations } from "@/server/world/discovery";
+import { changeAttitude, completeObjective, QUEST_STATUS_LABELS, setQuestStatus } from "@/server/studio/progress";
 import { DISCOVERY_LABELS } from "@/engine/map";
 import { db } from "@/server/db";
 
@@ -369,6 +370,48 @@ async function run(ctx: DmContext, name: DmToolName, raw: unknown): Promise<Tool
       if (place) events.push(...(await revealEvents(ctx.sessionId, place, "known")));
       return ok("Sahne güncellendi." + (place ? ` Konum dünya haritasındaki "${place.name}" ile eşleşti.` : ""), events);
     }
+    case "update_quest": {
+      const a = raw as DmToolInput<"update_quest">;
+      const quest = await findCampaignRecord(ctx.sessionId, "quest", a.quest);
+      if (!quest) reject(`"${a.quest}" adlı bir kampanya görevi yok. Yalnızca '# Kampanya' bölümündeki görev adlarını kullan.`);
+      const r = await setQuestStatus(ctx.sessionId, quest!.id, a.status);
+      if (!r) return ok(`"${quest!.name}" zaten bu durumda.`);
+      const events: PublicEvent[] = [
+        a.status === "active"
+          ? { kind: "journal", title: `Yeni görev: ${r.quest.name}`, detail: r.quest.summary ?? undefined, tone: "neutral" }
+          : { kind: "info", title: `Görev ${QUEST_STATUS_LABELS[a.status].toLocaleLowerCase("tr")}: ${r.quest.name}`, tone: a.status === "completed" ? "good" : "bad" },
+      ];
+      let note = "";
+      if (a.status === "completed" && r.quest.xpReward > 0) {
+        const xp = await executeTool(ctx, "award_xp", { amount: r.quest.xpReward, reason: r.quest.name });
+        events.push(...(xp.events ?? []));
+        note = ` ${xp.content}`;
+      }
+      return ok(`Görev "${r.quest.name}" → ${a.status}.${note}`, events);
+    }
+    case "complete_objective": {
+      const a = raw as DmToolInput<"complete_objective">;
+      const quest = await findCampaignRecord(ctx.sessionId, "quest", a.quest);
+      if (!quest) reject(`"${a.quest}" adlı bir kampanya görevi yok.`);
+      const objectives = await db.questObjective.findMany({ where: { questId: quest!.id }, orderBy: { order: "asc" } });
+      const obj = objectives[a.objective - 1];
+      if (!obj) reject(`Bu görevin ${a.objective}. hedefi yok (toplam ${objectives.length}).`);
+      const r = await completeObjective(ctx.sessionId, quest!.id, obj!.id);
+      if (!r) return ok("Bu hedef zaten tamamlanmış.");
+      const events: PublicEvent[] = [];
+      if (r.activated) events.push({ kind: "journal", title: `Yeni görev: ${r.quest.name}`, tone: "neutral" });
+      events.push({ kind: "info", title: `Hedef tamamlandı: ${obj!.description}`, detail: r.quest.name, tone: "good" });
+      return ok(`Hedef tamamlandı.${r.allRequiredDone ? " Görevin tüm zorunlu hedefleri bitti; uygunsa update_quest ile tamamla." : ""}`, events);
+    }
+    case "npc_attitude": {
+      const a = raw as DmToolInput<"npc_attitude">;
+      const npc = await findCampaignRecord(ctx.sessionId, "npc", a.npc);
+      if (!npc) reject(`"${a.npc}" adlı bir kampanya NPC'si yok.`);
+      const r = await changeAttitude(ctx.sessionId, ctx.characterId, npc!.id, a.delta);
+      if (!r) reject("NPC bulunamadı.");
+      const events: PublicEvent[] = r!.labelChanged ? [{ kind: "info", title: `${r!.npc.name}: ${r!.label}`, detail: a.reason, tone: a.delta > 0 ? "good" : "bad" }] : [];
+      return ok(`${r!.npc.name} tutumu ${r!.before} → ${r!.after} (${r!.label}).`, events);
+    }
     case "reveal_location": {
       const a = raw as DmToolInput<"reveal_location">;
       const place = await findWorldLocation(ctx.sessionId, a.name);
@@ -377,6 +420,18 @@ async function run(ctx: DmContext, name: DmToolName, raw: unknown): Promise<Tool
       return ok(events.length ? `"${place!.name}" haritada açıldı (${a.level}).` : `"${place!.name}" zaten bu düzeyde biliniyor.`, events);
     }
   }
+}
+
+/** Oturumun kampanyasında adı eşleşen görev/NPC (Türkçe büyük/küçük harf duyarsız). */
+async function findCampaignRecord(sessionId: string, kind: "quest" | "npc", name: string) {
+  const s = await db.gameSession.findUnique({ where: { id: sessionId }, select: { campaignId: true } });
+  if (!s?.campaignId) return null;
+  const norm = (x: string) => x.trim().toLocaleLowerCase("tr");
+  const rows = kind === "quest"
+    ? await db.quest.findMany({ where: { campaignId: s.campaignId }, select: { id: true, name: true } })
+    : await db.npc.findMany({ where: { campaignId: s.campaignId }, select: { id: true, name: true } });
+  const n = norm(name);
+  return rows.find((r) => norm(r.name) === n) ?? rows.find((r) => norm(r.name).length >= 3 && (n.includes(norm(r.name)) || norm(r.name).includes(n))) ?? null;
 }
 
 /** Oturumun dünyasında adı eşleşen mekân (büyük/küçük harf ve Türkçe i/İ duyarsız). */

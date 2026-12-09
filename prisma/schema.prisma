@@ -603,6 +603,8 @@ model Campaign {
   tone             String?
   difficulty       String   @default("normal")
   recommendedLevel Int      @default(1)
+  turningPoints    String? // dönüm noktaları (DM)
+  playerIntro      String? // oyuncuya gösterilen tanıtım
   secrets          String? // yalnızca DM
   status           String   @default("draft") // draft | published | archived
   createdAt        DateTime @default(now())
@@ -650,6 +652,10 @@ model Scene {
   failureConditions String?
   dmNotes         String? // yalnızca DM
   hiddenInfo      String? // yalnızca DM
+  soundKey        String? // hazır ses profili (yoksa atmosferden türetilir)
+  onEnter         Json? // sahneye ilk girişte uygulanan etkiler (motor Effect[])
+  endingKind      String? // victory | defeat | neutral → bitiş sahnesi
+  endingTitle     String?
   nodeX           Float?
   nodeY           Float?
   createdAt       DateTime @default(now())
@@ -659,22 +665,47 @@ model Scene {
   audioProfile  AudioProfile?     @relation(fields: [audioProfileId], references: [id], onDelete: SetNull)
   objects       SceneObject[]
   npcs          SceneNpc[]
-  outgoing      SceneConnection[] @relation("SceneFrom")
-  incoming      SceneConnection[] @relation("SceneTo")
+  choices       SceneChoice[]
+  incoming      ChoiceOutcome[]
   encounters    Encounter[]
 
   @@index([campaignId])
 }
 
-model SceneConnection {
-  id          String  @id @default(cuid())
-  fromSceneId String
-  toSceneId   String
-  label       String?
-  condition   Json? // { type: "flag", key: "found_letter" } vb.
-  isHidden    Boolean @default(false)
-  from        Scene   @relation("SceneFrom", fields: [fromSceneId], references: [id], onDelete: Cascade)
-  to          Scene   @relation("SceneTo", fields: [toSceneId], references: [id], onDelete: Cascade)
+// Oyuncu seçeneği = sahne geçişi. Koşul (requires) seçeneğin görünürlüğünü belirler; sonuçlar ayrı satırlardır.
+model SceneChoice {
+  id          String   @id @default(cuid())
+  sceneId     String
+  order       Int      @default(0)
+  label       String
+  hint        String?
+  kind        String   @default("plain") // plain | check | combat
+  once        Boolean  @default(false)
+  requires    Json? // motor Requirement: { flag, notFlag, item, minGold, classes, quest }
+  checkKind   String? // check | save
+  skill       String?
+  ability     String?
+  dc          Int?
+  encounterId String?
+  scene       Scene          @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  encounter   Encounter?     @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  outcomes    ChoiceOutcome[]
+
+  @@index([sceneId])
+}
+
+// Bir seçimin sonucu: plain → default; check → success/failure; combat → victory/defeat/flee
+model ChoiceOutcome {
+  id        String      @id @default(cuid())
+  choiceId  String
+  kind      String // default | success | failure | victory | defeat | flee
+  text      String?
+  effects   Json? // motor Effect[]
+  toSceneId String?
+  choice    SceneChoice @relation(fields: [choiceId], references: [id], onDelete: Cascade)
+  toScene   Scene?      @relation(fields: [toSceneId], references: [id], onDelete: SetNull)
+
+  @@unique([choiceId, kind])
 }
 
 model SceneObject {
@@ -725,6 +756,8 @@ model Npc {
   secrets     String? // yalnızca DM
   backstory   String?
   knowledge   String?
+  inventoryNotes String?
+  attitudeNotes  String? // oyuncuyla ilişkisi (tasarım)
   defaultAttitude String @default("neutral") // hostile | unfriendly | neutral | friendly | helpful
   isAlive     Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -839,6 +872,7 @@ model Encounter {
   scene       Scene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
   monsters    EncounterMonster[]
   combats     CombatSession[]
+  choices     SceneChoice[]
 }
 
 model EncounterMonster {

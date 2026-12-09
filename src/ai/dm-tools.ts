@@ -77,6 +77,19 @@ export const ToolInputs = {
     name: z.string().min(1).max(80),
     level: z.enum(["discovered", "known"]),
   }),
+  update_quest: z.object({
+    quest: z.string().min(1).max(80),
+    status: z.enum(["active", "completed", "failed"]),
+  }),
+  complete_objective: z.object({
+    quest: z.string().min(1).max(80),
+    objective: z.number().int().min(1).max(12),
+  }),
+  npc_attitude: z.object({
+    npc: z.string().min(1).max(80),
+    delta: z.number().int().min(-40).max(40).refine((v) => v !== 0, "0 olamaz"),
+    reason: z.string().min(1).max(160),
+  }),
 } as const;
 
 export type DmToolName = keyof typeof ToolInputs;
@@ -250,6 +263,21 @@ export const DM_TOOLS: DmToolDef[] = [
       },
       ["name", "level"],
     ),
+  },
+  {
+    name: "update_quest",
+    description: "Kampanya görevinin durumunu değiştir: oyuncu görevi öğrenince active, başarınca completed (görevin XP ödülü motor tarafından verilir), imkânsız hâle gelince failed. Yalnızca '# Kampanya' bölümündeki görev adlarıyla çalışır.",
+    input_schema: obj({ quest: str("Görevin kampanyadaki adı (birebir)"), status: str("Yeni durum", { enum: ["active", "completed", "failed"] }) }, ["quest", "status"]),
+  },
+  {
+    name: "complete_objective",
+    description: "Kampanya görevinin bir hedefini tamamlandı olarak işaretle (görev listesindeki hedef numarası, 1'den başlar). Görev bilinmiyorsa aktifleşir.",
+    input_schema: obj({ quest: str("Görevin adı"), objective: int("Hedef numarası (1..)") }, ["quest", "objective"]),
+  },
+  {
+    name: "npc_attitude",
+    description: "Oyuncunun eylemi bir kampanya NPC'sinin ona karşı tutumunu değiştirdiğinde çağır (yardım, hediye, ikna → artı; tehdit, yalan, zarar → eksi). Ölçek -100..100; tek seferde en fazla ±40.",
+    input_schema: obj({ npc: str("NPC'nin kampanyadaki adı"), delta: int("Tutum değişimi (-40..40, 0 olamaz)"), reason: str("Kısa gerekçe") }, ["npc", "delta", "reason"]),
   },
 ];
 

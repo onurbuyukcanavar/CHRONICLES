@@ -25,7 +25,15 @@ export type Effect =
   | { type: "journal"; title: string; category: JournalCategory; content: string }
   | { type: "rest"; kind: "short" | "long" }
   /** Haritada bir mekânı açar (dünya şablonundaki mekân anahtarı). */
-  | { type: "reveal"; location: string; level: "discovered" | "known" };
+  | { type: "reveal"; location: string; level: "discovered" | "known" }
+  /** Görev durumunu değiştirir (kampanya görev kimliği). Tamamlanınca görevin XP ödülü verilir. */
+  | { type: "quest"; quest: string; status: "active" | "completed" | "failed" }
+  /** Görev hedefini tamamlar (görev otomatik olarak aktifleşir). */
+  | { type: "objective"; quest: string; objective: string }
+  /** NPC'nin kahramana tutumunu değiştirir (-100..100 ölçeğinde). */
+  | { type: "attitude"; npc: string; delta: number };
+
+export type QuestStatus = "unknown" | "active" | "completed" | "failed";
 
 export interface Requirement {
   flag?: string;
@@ -35,6 +43,17 @@ export interface Requirement {
   minGold?: number;
   /** Sınıf anahtarlarından biri (ör. ["wizard","cleric"]) */
   classes?: string[];
+  /** Görevin oturumdaki durumu */
+  quest?: { id: string; status: QuestStatus };
+}
+
+/** Koşullu olay: sahneye girildiğinde koşul sağlanıyorsa bir kez tetiklenir. */
+export interface Trigger {
+  id: string;
+  requires?: Requirement;
+  text?: string;
+  effects?: Effect[];
+  goto?: string;
 }
 
 export interface Outcome {
@@ -94,6 +113,10 @@ export interface Scene {
   text: string;
   /** Sahneye her ilk girişte uygulanır. */
   onEnter?: Effect[];
+  /** Sahnede bulunan NPC'ler (kampanya) */
+  npcs?: { id: string; name: string }[];
+  /** Her girişte değerlendirilen koşullu olaylar (her biri bir kez) */
+  triggers?: Trigger[];
   choices: Choice[];
   ending?: { kind: "victory" | "defeat" | "neutral"; title: string };
 }
@@ -106,6 +129,11 @@ export interface AdventureModule {
   estimatedMinutes: number;
   /** Maceranın geçtiği hazır dünya şablonu (harita ve keşif için) */
   world?: string;
+  /** Harita mekânları (kimlik → ad/tür). Şablon dünyalar için otomatik türetilir. */
+  places?: Record<string, { name: string; kind: string }>;
+  /** Kampanya görevleri ve NPC'leri (etki doğrulaması ve görünüm için) */
+  quests?: Record<string, { name: string; xp: number; objectives: Record<string, string> }>;
+  npcs?: Record<string, { name: string }>;
   start: string;
   scenes: Scene[];
 }
@@ -117,6 +145,7 @@ export interface GamebookSnapshot {
   gold: number;
   classKey: string | null;
   usedChoices: Set<string>;
+  quests?: Record<string, QuestStatus>;
 }
 
 /** Oturumda saklanan oyun kitabı durumu (GameSession.flags). */
@@ -140,11 +169,26 @@ export function meetsRequirement(req: Requirement | undefined, s: GamebookSnapsh
   if (req.item && !s.itemKeys.has(req.item)) return false;
   if (req.minGold != null && s.gold < req.minGold) return false;
   if (req.classes && (!s.classKey || !req.classes.includes(s.classKey))) return false;
+  if (req.quest && (s.quests?.[req.quest.id] ?? "unknown") !== req.quest.status) return false;
   return true;
 }
 
 export function availableChoices(scene: Scene, s: GamebookSnapshot): Choice[] {
   return scene.choices.filter((c) => meetsRequirement(c.requires, s) && !(c.once && s.usedChoices.has(choiceRef(scene.id, c.id))));
+}
+
+export const triggerRef = (sceneId: string, triggerId: string) => `${sceneId}@${triggerId}`;
+
+/** Şu anda tetiklenecek koşullu olaylar (daha önce tetiklenmemiş ve koşulu sağlanan). */
+export function dueTriggers(scene: Scene, s: GamebookSnapshot): Trigger[] {
+  return (scene.triggers ?? []).filter((t) => meetsRequirement(t.requires, s) && !s.usedChoices.has(triggerRef(scene.id, t.id)));
+}
+
+/** Modülün mekân sözlüğü: açıkça verilmişse o, yoksa dünya şablonundan. */
+export function modulePlaces(mod: AdventureModule): Record<string, { name: string; kind: string }> | null {
+  if (mod.places) return mod.places;
+  const t = mod.world ? WORLD_TEMPLATES[mod.world] : undefined;
+  return t ? Object.fromEntries(t.locations.map((l) => [l.key, { name: l.name, kind: l.kind }])) : null;
 }
 
 export function sceneById(mod: AdventureModule, id: string): Scene | undefined {
@@ -173,7 +217,20 @@ function outcomesOf(c: Choice): Outcome[] {
   return out;
 }
 
-function validateEffects(effects: Effect[] | undefined, where: string, errors: string[], places: Set<string> | null) {
+interface ValidationCtx {
+  places: Set<string> | null;
+  quests: AdventureModule["quests"];
+  npcs: AdventureModule["npcs"];
+}
+
+function validateRequirement(req: Requirement | undefined, where: string, errors: string[], ctx: ValidationCtx) {
+  if (!req) return;
+  if (req.item && !ITEM_KEYS.has(req.item)) errors.push(`${where}: koşulda bilinmeyen eşya "${req.item}"`);
+  if (req.quest && !ctx.quests?.[req.quest.id]) errors.push(`${where}: koşulda bilinmeyen görev`);
+}
+
+function validateEffects(effects: Effect[] | undefined, where: string, errors: string[], ctx: ValidationCtx) {
+  const places = ctx.places;
   for (const e of effects ?? []) {
     switch (e.type) {
       case "item":
@@ -202,6 +259,17 @@ function validateEffects(effects: Effect[] | undefined, where: string, errors: s
         if (!places) errors.push(`${where}: dünyası olmayan modülde mekân açılamaz`);
         else if (!places.has(e.location)) errors.push(`${where}: bilinmeyen mekân "${e.location}"`);
         break;
+      case "quest":
+        if (!ctx.quests?.[e.quest]) errors.push(`${where}: bilinmeyen görev`);
+        break;
+      case "objective":
+        if (!ctx.quests?.[e.quest]) errors.push(`${where}: bilinmeyen görev`);
+        else if (!ctx.quests[e.quest].objectives[e.objective]) errors.push(`${where}: bilinmeyen görev hedefi`);
+        break;
+      case "attitude":
+        if (!ctx.npcs?.[e.npc]) errors.push(`${where}: bilinmeyen NPC`);
+        if (!Number.isInteger(e.delta) || e.delta === 0 || Math.abs(e.delta) > 100) errors.push(`${where}: tutum değişimi -100..100 olmalı`);
+        break;
     }
   }
 }
@@ -215,13 +283,24 @@ export function validateModule(mod: AdventureModule): string[] {
     ids.add(s.id);
   }
   if (!ids.has(mod.start)) errors.push(`Başlangıç sahnesi yok: ${mod.start}`);
-  const world = mod.world ? WORLD_TEMPLATES[mod.world] : null;
-  if (mod.world && !world) errors.push(`Bilinmeyen dünya şablonu: ${mod.world}`);
-  const places = world ? new Set(world.locations.map((l) => l.key)) : null;
+  if (mod.world && !mod.places && !WORLD_TEMPLATES[mod.world]) errors.push(`Bilinmeyen dünya şablonu: ${mod.world}`);
+  const placeMap = modulePlaces(mod);
+  const places = placeMap ? new Set(Object.keys(placeMap)) : null;
+  const ctx: ValidationCtx = { places, quests: mod.quests, npcs: mod.npcs };
 
   for (const s of mod.scenes) {
     const w = `sahne ${s.id}`;
-    validateEffects(s.onEnter, w, errors, places);
+    validateEffects(s.onEnter, w, errors, ctx);
+    const triggerIds = new Set<string>();
+    for (const t of s.triggers ?? []) {
+      const tw = `${w}/olay ${t.id}`;
+      if (triggerIds.has(t.id)) errors.push(`${tw}: yinelenen olay kimliği`);
+      triggerIds.add(t.id);
+      validateRequirement(t.requires, tw, errors, ctx);
+      validateEffects(t.effects, tw, errors, ctx);
+      if (t.goto === s.id) errors.push(`${tw}: olay aynı sahneye yönlendiremez`);
+      if (t.goto && !ids.has(t.goto)) errors.push(`${tw}: kırık bağlantı → ${t.goto}`);
+    }
     if (s.place && !places?.has(s.place)) errors.push(`${w}: bilinmeyen mekân "${s.place}"`);
     if (s.weather && !WEATHERS.includes(s.weather)) errors.push(`${w}: bilinmeyen hava "${s.weather}"`);
     if (s.temperature && !TEMPERATURES.includes(s.temperature)) errors.push(`${w}: bilinmeyen sıcaklık`);
@@ -241,6 +320,8 @@ export function validateModule(mod: AdventureModule): string[] {
       if (choiceIds.has(c.id)) errors.push(`${cw}: yinelenen seçim kimliği`);
       choiceIds.add(c.id);
       if (c.check && c.combat) errors.push(`${cw}: aynı seçimde hem kontrol hem savaş olamaz`);
+      if (!c.label.trim()) errors.push(`${cw}: seçim metni boş`);
+      validateRequirement(c.requires, cw, errors, ctx);
       if (c.check) {
         if (c.check.dc < 5 || c.check.dc > 30) errors.push(`${cw}: KS 5-30 olmalı`);
         if (c.check.kind === "save" && !c.check.ability) errors.push(`${cw}: kurtarma için yetenek gerekli`);
@@ -261,7 +342,7 @@ export function validateModule(mod: AdventureModule): string[] {
       if (!c.check && !c.combat && !c.once && (!c.goto || c.goto === s.id) && c.effects?.length) errors.push(`${cw}: aynı sahnede kalan etkili seçim "once" olmalı`);
       for (const o of outcomesOf(c)) {
         if (o.goto && !ids.has(o.goto)) errors.push(`${cw}: kırık bağlantı → ${o.goto}`);
-        validateEffects(o.effects, cw, errors, places);
+        validateEffects(o.effects, cw, errors, ctx);
       }
     }
   }
@@ -275,6 +356,7 @@ export function validateModule(mod: AdventureModule): string[] {
     reach.add(id);
     const s = sceneById(mod, id);
     for (const c of s?.choices ?? []) for (const o of outcomesOf(c)) if (o.goto && !reach.has(o.goto)) stack.push(o.goto);
+    for (const t of s?.triggers ?? []) if (t.goto && !reach.has(t.goto)) stack.push(t.goto);
   }
   for (const s of mod.scenes) if (!reach.has(s.id)) errors.push(`Ulaşılamayan sahne: ${s.id}`);
   if (!mod.scenes.some((s) => s.ending)) errors.push("Modülde bitiş sahnesi yok");

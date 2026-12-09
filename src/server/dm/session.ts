@@ -15,13 +15,15 @@ import { ApiError, notFound } from "@/server/api";
 import { getOwnedCharacter } from "@/server/characters";
 import { db } from "@/server/db";
 import { executeTool, resolvePlayerRoll, validateRoll, type DmContext } from "./execute";
+import { promptCampaign } from "@/server/studio/prompt-data";
+import { sessionLocks } from "@/server/locks";
 import { buildSystemPrompt, type Difficulty, type PromptWorld, type Tone } from "./prompt";
 import { dmStateText, OPENING_MARKER, publicView, SUMMARY_MARKER, type AdventureView } from "./state";
 
 export type StreamEvent = LoopEvent | { type: "state"; view: AdventureView } | { type: "error"; message: string } | { type: "done" };
 
 /** Aynı oturumda eşzamanlı iki tur çalışmasın (tek süreçli dağıtım için yeterli; çoklu örnekte DB kilidine taşınmalı). */
-const running = new Set<string>();
+const running = sessionLocks;
 
 async function requireAi(userId: string) {
   const ai = await resolveAi(userId);
@@ -41,9 +43,12 @@ async function sessionAi(userId: string, session: { aiProvider: string | null; a
   return { provider, apiKey, model };
 }
 
-export async function createAdventure(userId: string, input: { characterId: string; title: string; premise?: string; tone: Tone; difficulty: Difficulty; worldId?: string | null }) {
+export async function createAdventure(userId: string, input: { characterId: string; title: string; premise?: string; tone: Tone; difficulty: Difficulty; worldId?: string | null; campaignId?: string | null }) {
   const ai = await requireAi(userId);
-  const world = input.worldId ? await promptWorld(userId, input.worldId) : null;
+  // Kampanya seçildiyse dünyası kampanyanınkidir (ayrı dünya seçimi yok sayılır)
+  const camp = input.campaignId ? await promptCampaign(userId, input.campaignId) : null;
+  const worldId = camp ? camp.worldId : input.worldId ?? null;
+  const world = worldId ? await promptWorld(userId, worldId) : null;
   const character = await getOwnedCharacter(input.characterId, userId);
   if (character.deathSaveFailures >= 3) throw new ApiError(400, "Ölü bir karakterle maceraya çıkılamaz.");
   const [settings, items] = await Promise.all([
@@ -52,12 +57,12 @@ export async function createAdventure(userId: string, input: { characterId: stri
   ]);
   const systemPrompt = buildSystemPrompt({
     character, premise: input.premise?.trim() || null, tone: input.tone, difficulty: input.difficulty,
-    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!), world,
+    narrationStyle: settings?.narrationStyle ?? "balanced", itemKeys: items.map((i) => i.key!), world, campaign: camp?.campaign ?? null,
   });
   const session = await db.gameSession.create({
     data: {
       ownerId: userId, characterId: character.id, mode: "solo", title: input.title.trim(), premise: input.premise?.trim() || null,
-      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiProvider: ai.provider, aiModel: ai.model, worldId: input.worldId ?? null,
+      tone: input.tone, difficulty: input.difficulty, systemPrompt, aiProvider: ai.provider, aiModel: ai.model, worldId, campaignId: input.campaignId ?? null,
     },
   });
   await db.auditLog.create({ data: { userId, action: "adventure.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, provider: ai.provider, model: ai.model } } });

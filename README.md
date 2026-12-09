@@ -50,7 +50,8 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
 - **Phase 1 — Karakterler ve kurallar:** tamamlandı
 - **Phase 2 — Solo Macera (Hazır Macera + AI DM), yerel model desteği ve Macera Günlüğü:** tamamlandı
 - **Phase 3 — Dünya & Atmosfer:** tamamlandı (Dünya Kütüphanesi, harita düzenleyici, keşif ve sis perdesi, atmosfer motoru, üretken ses)
-- Phase 4–5: yol haritası sayfalarında listelenir (DM Stüdyosu, Macera Atölyesi)
+- **Phase 4 — DM Stüdyosu:** tamamlandı (Kampanya Oluşturucu, sahne grafiği ve Sahne Düzenleyici, koşullu geçişler ve olaylar, NPC/Görev yöneticileri, Karşılaşma Oluşturucu, Canlı DM Kontrolü)
+- Phase 5: yol haritası sayfasında listelenir (Macera Atölyesi — dallanan hikâye düzenleyicisi)
 
 ## Dünyalar, harita ve atmosfer
 
@@ -67,6 +68,30 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
 - **Ses:** yağmur, rüzgâr, ateş, orman, kuşlar, dalgalar, mağara, şehir, kalabalık, savaş, gerilim, gece böcekleri ve
   altı modlu müzik tarayıcıda Web Audio ile **üretilir** — hiçbir ses dosyası yoktur, telif sorunu yoktur. Ses yalnızca
   "Sesi aç" düğmesiyle başlar; ana ses, ortam, müzik ve efekt seviyeleri ayrı ayarlanır ve kaydedilir.
+
+## DM Stüdyosu
+
+- **Kampanya Oluşturucu** (`/studio`): ad, açıklama, oyuncuya tanıtım, ana hikâye, ana çatışma, antagonist, dönüm
+  noktaları ve gizli sırlar; isteğe bağlı bir dünya (mekânlar ve harita oradan gelir). Yeni kampanya, oynanabilir bir
+  iskeletle (başlangıç → son) başlar.
+- **Sahne Düzenleyici:** sürüklenebilir sahne grafiği (oklar geçişleri, başarı/başarısızlığı ve koşullu olayları gösterir);
+  her sahnede mekân, açıklama, atmosfer (ruh hâli, ışık, saat, hava, sıcaklık, görüş, ortam, ses), NPC'ler, nesneler
+  (gizli → "Etrafı dikkatle ara" kontrolüyle bulunur; etkileşimli → bir kez incelenir), giriş etkileri, **koşullu olaylar**
+  (ör. *mektup bulunduysa → Sahne E*), oyuncu seçenekleri (düz / zar kontrolü / savaş) ve her sonucun metni, etkileri
+  ve geçeceği sahne, başarı/başarısızlık koşulları, DM notları ve oyuncudan gizli bilgi.
+- **NPC Yöneticisi:** kimlik, tür, yaş, görünüş, meslek, kişilik, konuşma tarzı, motivasyon, hedef, korku, sırlar,
+  geçmiş, bildikleri, envanter, konum, varsayılan tutum. Tutum oyunda seçimlerle, AI DM ve Canlı DM ile değişir.
+- **Görev Yöneticisi:** ana/yan/kişisel görevler, hedefler (isteğe bağlı/gizli), görevi veren NPC, görev zincirleri,
+  XP ödülü (tamamlanınca motor verir).
+- **Karşılaşma Oluşturucu:** SRD canavarlarıyla karşılaşma; SRD 5.2 XP bütçesine göre zorluk (Düşük/Orta/Yüksek/Ölümcül).
+- **Doğrulama ve yayın:** kampanya hazır macera motorunun doğrulayıcısından geçer (kırık bağlantı, ulaşılamayan sahne,
+  çıkmaz sahne, bilinmeyen görev/NPC/eşya…). Yayınlanan kampanya *Solo Macera*'da hem **AI'sız** (aynı kural motoruyla)
+  hem de **AI DM'in hikâye iskeleti** olarak oynanır.
+- **Canlı DM Kontrolü** (`/studio/live/:oturum`): oyun sürerken sahne değiştir, NPC ekle/sahneye çağır, tutum değiştir,
+  gizli ya da açık zar at, karşılaşma başlat, görev/hedef ilerlet, eşya ve altın ver/al, oyuncuya özel bilgi gönder,
+  olay tetikle, haritaya yeni yer ekle, bayrak kur (hazır macera) ya da AI DM'e talimat ver, macerayı bitir ve gizli
+  notlar tut. Her müdahale motor üzerinden uygulanır, oturum günlüğüne ve denetim kaydına yazılır; oyuncu ekranı
+  kendiliğinden yenilenir.
 
 ### Serbest Macera (AI DM) nasıl çalışır?
 

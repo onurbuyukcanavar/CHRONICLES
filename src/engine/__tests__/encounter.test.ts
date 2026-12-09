@@ -111,3 +111,19 @@ describe("healthBucket & XP", () => {
     expect(encounterXp([{ refId: "wolf" }, { refId: "bandit" }, { refId: "unknown" }])).toBe(75);
   });
 });
+
+describe("karşılaşma zorluğu", async () => {
+  const { encounterDifficulty, XP_BUDGET_PER_CHARACTER } = await import("../encounter");
+  it("bütçe tablosu seviye arttıkça artar", () => {
+    for (let l = 2; l <= 20; l++) for (let i = 0; i < 3; i++) expect(XP_BUDGET_PER_CHARACTER[l][i]).toBeGreaterThan(XP_BUDGET_PER_CHARACTER[l - 1][i]);
+  });
+  it("XP toplamına ve seviyeye göre derecelendirir", () => {
+    const wolves = (n: number) => encounterDifficulty([{ key: "wolf", count: n }], 1);
+    expect(wolves(1).xp).toBe(50);
+    expect(wolves(1).rating).toBe("low");
+    expect(wolves(2).rating).toBe("high");
+    expect(wolves(3).rating).toBe("deadly");
+    expect(encounterDifficulty([{ key: "wolf", count: 3 }], 5).rating).toBe("trivial");
+    expect(encounterDifficulty([{ key: "wolf", count: 3 }], 1, 2).rating).toBe("moderate");
+  });
+});

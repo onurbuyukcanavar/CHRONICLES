@@ -37,7 +37,9 @@ bu yüzden hem sunucuda (yetkili hesap) hem istemcide (anlık önizleme) aynı k
 | `spellcasting.ts` | Yuva tabloları (tam/yarım/anlaşma), harcama/yenileme, büyü zarı ölçekleme. |
 | `atmosphere.ts` | Sahne parametrelerinin normalleştirilmesi, görsel tema (palet, vinyet, parçacık, şimşek, titreşim) ve ses profili türetme. |
 | `map.ts` | Keşif düzeyleri (geri gitmez), oyuncu harita görünümü (sis perdesi, sır/gizli bağlantı ayıklama), koordinat sınırlama. |
-| `encounter.ts` | SRD canavar örnekleme, inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si. |
+| `encounter.ts` | SRD canavar örnekleme, inisiyatif, sıra/tur ilerletme, canavar saldırısı, canavar hasarı (zafiyet/bağışıklık), sağlık kademesi, karşılaşma XP'si, SRD 5.2 XP bütçesiyle karşılaşma zorluğu. |
+| `gamebook.ts` | Oyun kitabı modülü: seçimler, koşullar (bayrak/eşya/altın/sınıf/görev durumu), etkiler, koşullu olaylar (tetikleyiciler), modül doğrulayıcısı. |
+| `npc.ts` | NPC tutumu: varsayılan tutumdan başlangıç değeri, -100..100 sınırlama, değerden etiket. |
 
 Testler `src/engine/__tests__` ve `src/ai/__tests__` altında; `sequenceRng` ile zar sonuçları sabitlenir,
 tur döngüsü sahte model ile test edilir.
@@ -117,6 +119,29 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
   oluşturulmuş yankı ve ölçek tabanlı üretken müzik; katman değişimleri yumuşak geçişlidir. Dosya yok; ileride lisanslı
   dosyalar `Asset`/`AudioProfile` üzerinden aynı katman arayüzüne bağlanabilir.
 
+## DM Stüdyosu (Phase 4)
+
+- **Yapılandırılmış kampanya:** `Campaign` → `Scene` → `SceneChoice` → `ChoiceOutcome` (tür başına bir satır:
+  default/success/failure/victory/defeat/flee, hedef sahne `toSceneId`), `SceneObject`, `SceneNpc`, `Npc`, `Quest` →
+  `QuestObjective`, `Encounter` → `EncounterMonster`. Etki ve koşul listeleri motor tipleriyle aynı biçimde `Json` sütunlarda
+  tutulur ve zod ile doğrulanır (`src/server/studio/schemas.ts`).
+- **Derleyici:** `compileCampaign` (`src/server/studio/compile-core.ts`, saf) kampanyayı `AdventureModule`'e çevirir:
+  modül anahtarı `campaign:<id>`, mekân sözlüğü dünyadan, gizli nesneler → tek arama kontrolü (`obj:<id>` bayrağı),
+  etkileşimli nesneler → bir kerelik inceleme (`used:<id>`). DM notları ve sırlar modüle girmez. Aynı `validateModule`
+  hem hazır modülleri hem kampanyaları doğrular; hata mesajları sahne adlarıyla okunur hâle getirilir.
+- **Oynatma:** hazır macera servisi modülü `loadModule` ile yükler; kampanyalar her istekte derlenir (canlı düzenlemeler
+  hemen yansır) ve yalnızca sahibine açılır. Görev durumu `QuestProgress`, NPC tutumu `NpcRelationship` (oturum başına)
+  tablolarındadır (`src/server/studio/progress.ts`); motor, AI araçları ve Canlı DM aynı fonksiyonları kullanır.
+  Koşullu olaylar sahneye girişte ve sahnede kalınan her sonuçtan sonra değerlendirilir; her biri bir kez tetiklenir.
+- **AI DM:** `campaignSection` kampanyayı (sahneler, geçişler, NPC'ler, görevler, sırlar) kırpılmış olarak sistem
+  istemine ekler; `update_quest`, `complete_objective`, `npc_attitude` araçları adla (Türkçe duyarsız) eşler. Durum
+  mesajı görev/tutum özetini ve son turdan beri yazılan `dm-directive` olaylarını ("DM MÜDAHALESİ") taşır.
+- **Canlı DM:** `src/server/studio/live.ts` — oturum kampanya sahibine ait olmalı (aksi 404). Eylemler zod ayrımlı
+  birleşimidir, oturum kilidini (`src/server/locks.ts`) oyuncu eylemleriyle paylaşır, motor/araç yürütücüsünden geçer;
+  oyuncuya görünen sonuçlar `StoryEvent(visibility=player)`, DM kaydı `StoryEvent(visibility=dm, type=dm-override)` ve
+  `AuditLog(live.*)` olarak yazılır. DM'in başlattığı savaş hazır macerada `__dm` seçim kimliğiyle izlenir (yenilgi
+  macerayı bitirmez). Kampanya oturumlarında oyuncu ekranı boştayken 6 sn'de bir yenilenir.
+
 ## Sunucu ve güvenlik
 
 - **Kimlik:** bcrypt parola özeti; veritabanı oturumu; çerezde rastgele jeton, DB'de yalnızca SHA-256 özeti (`httpOnly`, `sameSite=lax`).
@@ -125,6 +150,7 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
 - **Zarlar:** tüm atışlar sunucuda `crypto.randomInt` ile yapılır ve `DiceRoll` tablosuna yazılır. Yetenek puanı atışları HMAC ile imzalanır; istemci sahte havuz gönderemez.
 - **AI anahtarları:** `.env` veya kullanıcı başına AES-256-GCM şifreli `AiCredential`. Anahtar hiçbir zaman istemciye dönmez; arayüz yalnızca "kayıtlı" bilgisini görür.
 - **DM gizliliği:** gizli alanlar (`secrets`, `isHidden`, `secret`) ayrı sütunlarda tutulur. Oyuncu haritası sunucuda keşif filtresinden geçer; sırlar, gizli mekânlar (keşfedilmedikçe) ve gizli bağlantılar istemciye hiç gönderilmez.
+- **Kampanya sahipliği:** tüm Stüdyo işlemleri `getOwnedCampaign` üzerinden; sahne/NPC/görev/karşılaşma kimlikleri aynı kampanyaya ait olmalı (`assertInCampaign`), mekânlar kampanyanın dünyasına. Oyuncu görünümünde yalnızca başlamış görevler, tamamlanmış gizli hedefler ve tanınan NPC'lerin ad/tutumu bulunur; DM notları, gizli bilgi, NPC sırları ve DM günlüğü istemciye gitmez.
 - **Dünya sahipliği:** tüm dünya/mekân/bağlantı işlemleri `getOwnedWorld` üzerinden; bağlantının iki ucu da aynı dünyada olmalı. Dünya değişiklikleri `AuditLog`'a (`entityType=World`) yazılır.
 
 ## Veri modeli
@@ -133,8 +159,8 @@ Prisma şeması Postgres'e taşınabilir şekilde yazıldı (enum ve skaler list
 Karakter dev bir JSON değil: yetenekler, sınıflar, özellikler, yeterlilikler, eşyalar, büyüler,
 yuvalar ve durumlar ayrı tablolardadır. Oyun oturumu (`GameSession`), AI geçmişi (`DmMessage`),
 savaş (`CombatSession`/`Combatant`), motor olayları (`StoryEvent type=engine`), AI hafızası (`MemoryRecord`)
-ve oyuncu günlüğü (`JournalEntry`) Phase 2'de kullanılmaya başlandı. Dünya, sahne, NPC, görev ve karşılaşma
-tabloları sonraki fazlar için hazırdır.
+ve oyuncu günlüğü (`JournalEntry`) Phase 2'de; dünya tabloları Phase 3'te; kampanya, sahne, seçim/sonuç, NPC,
+görev ilerlemesi ve karşılaşma tabloları Phase 4'te kullanılmaya başlandı. `StoryNode`/`StoryEdge` Phase 5 içindir.
 
 ## Arayüz
 

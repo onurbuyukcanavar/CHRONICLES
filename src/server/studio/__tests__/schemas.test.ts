@@ -1,0 +1,30 @@
+import { describe, expect, it } from "vitest";
+import { choicesSchema, effectsSchema, requirementSchema, sceneSchema } from "../schemas";
+
+describe("stüdyo şemaları", () => {
+  it("motor etki biçimlerini kabul eder, hatalıları reddeder", () => {
+    expect(effectsSchema.safeParse([{ type: "gold", amount: 5 }, { type: "quest", quest: "q1", status: "active" }, { type: "attitude", npc: "n1", delta: -20 }]).success).toBe(true);
+    expect(effectsSchema.safeParse([{ type: "gold", amount: 0 }]).success).toBe(false);
+    expect(effectsSchema.safeParse([{ type: "damage", dice: "çok", damageType: "fire", reason: "x" }]).success).toBe(false);
+    expect(effectsSchema.safeParse([{ type: "flag", flag: "boşluklu bayrak" }]).success).toBe(false);
+    expect(effectsSchema.safeParse([{ type: "eval", code: "x" }]).success).toBe(false);
+  });
+
+  it("koşulda bilinmeyen alanı reddeder", () => {
+    expect(requirementSchema.safeParse({ flag: "obj:abc", quest: { id: "q", status: "active" } }).success).toBe(true);
+    expect(requirementSchema.safeParse({ hack: true }).success).toBe(false);
+  });
+
+  it("sahne atmosfer alanları sabit listeden gelir", () => {
+    expect(sceneSchema.safeParse({ name: "Han", description: "", mood: "festive", weather: "rain", soundKey: "tavern" }).success).toBe(true);
+    expect(sceneSchema.safeParse({ name: "Han", description: "", weather: "asit yağmuru" }).success).toBe(false);
+    expect(sceneSchema.safeParse({ name: "Han", description: "", campaignId: "baska" }).success).toBe(false);
+  });
+
+  it("seçim sonuçları tür başına anahtarlanır", () => {
+    const ok = choicesSchema.safeParse({ choices: [{ label: "İkna et", kind: "check", checkKind: "check", skill: "persuasion", dc: 12, outcomes: { success: { toSceneId: "s2" }, failure: { text: "Olmadı" } } }] });
+    expect(ok.success).toBe(true);
+    expect(choicesSchema.safeParse({ choices: [{ label: "X", kind: "magic", outcomes: {} }] }).success).toBe(false);
+    expect(choicesSchema.safeParse({ choices: [{ label: "X", kind: "check", skill: "uçmak", dc: 12, outcomes: {} }] }).success).toBe(false);
+  });
+});

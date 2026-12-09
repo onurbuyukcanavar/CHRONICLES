@@ -11,8 +11,8 @@ import { SKILLS, ABILITY_INFO } from "@/content/srd/core";
 import { MONSTER_BY_KEY } from "@/engine/encounter";
 import { SPELL_BY_KEY } from "@/content/srd/spells";
 import {
-  availableChoices, choiceRef, initialState, sceneById,
-  type AdventureModule, type Choice, type CombatSpec, type Effect, type GamebookSnapshot, type GamebookState, type Outcome, type Scene,
+  availableChoices, choiceRef, dueTriggers, initialState, modulePlaces, sceneById, triggerRef,
+  type AdventureModule, type Choice, type CombatSpec, type Effect, type GamebookSnapshot, type GamebookState, type Outcome, type QuestStatus, type Scene,
 } from "@/engine/gamebook";
 import type { PublicEvent } from "@/ai/loop";
 import type { DmToolInput, DmToolName } from "@/ai/dm-tools";
@@ -21,12 +21,33 @@ import { getOwnedCharacter, sheetFor, type FullCharacter } from "@/server/charac
 import { db } from "@/server/db";
 import { executeTool, resolvePlayerRoll, type DmContext } from "@/server/dm/execute";
 import { loadCombat, publicView } from "@/server/dm/state";
-import { WORLD_TEMPLATES } from "@/content/worlds";
 import { DISCOVERY_LABELS, type DiscoveryLevel } from "@/engine/map";
 import { revealLocations } from "@/server/world/discovery";
+import { buildCampaignModule, campaignIdFromKey } from "@/server/studio/compile";
+import { sessionLocks } from "@/server/locks";
+import { changeAttitude, completeObjective, sessionQuestStatuses, setQuestStatus, QUEST_STATUS_LABELS } from "@/server/studio/progress";
 
-const running = new Set<string>();
+const running = sessionLocks;
+/** Canlı DM'in başlattığı savaşın seçim kimliği (sahnede karşılığı yoktur) */
+export const DM_COMBAT = "__dm";
 const MAX_MONSTER_TURNS = 30;
+/** Tetikleyici zincirlerinde sonsuz döngüye karşı üst sınır */
+const MAX_SCENE_HOPS = 8;
+
+/**
+ * Modülü anahtarından yükler. "campaign:<id>" anahtarları DM Stüdyosu kampanyasıdır: her istekte veritabanından derlenir
+ * (DM'in canlı düzenlemeleri hemen yansır) ve yalnızca kampanya sahibine açıktır.
+ */
+export async function loadModule(key: string, userId: string): Promise<{ mod: AdventureModule; campaignId: string | null; worldId: string | null; errors: string[] } | null> {
+  const campaignId = campaignIdFromKey(key);
+  if (!campaignId) {
+    const mod = MODULE_BY_KEY[key];
+    return mod ? { mod, campaignId: null, worldId: null, errors: [] } : null;
+  }
+  const built = await buildCampaignModule(campaignId);
+  if (!built || built.campaign.ownerId !== userId) return null;
+  return { mod: built.mod, campaignId, worldId: built.campaign.worldId, errors: built.errors };
+}
 
 export type GamebookAction =
   | { type: "choice"; choiceId: string }
@@ -39,15 +60,17 @@ export type GamebookAction =
 
 /** Oturumda saklanan sahne atmosferi (AI DM'in set_scene biçimiyle aynı). */
 function sceneJson(mod: AdventureModule, scene: Scene) {
-  const kind = scene.place && mod.world ? WORLD_TEMPLATES[mod.world]?.locations.find((l) => l.key === scene.place)?.kind ?? null : null;
+  const kind = scene.place ? modulePlaces(mod)?.[scene.place]?.kind ?? null : null;
   return {
     title: scene.title, location: scene.location, mood: scene.mood, lighting: scene.lighting, timeOfDay: scene.timeOfDay,
     weather: scene.weather ?? null, temperature: scene.temperature ?? null, visibility: scene.visibility ?? null, locationKind: kind, sound: scene.sound ?? null, placeId: scene.place ?? null,
+    ...(scene.npcs?.length ? { npcs: scene.npcs } : {}),
   };
 }
 
-class Runner {
-  constructor(public ctx: DmContext, public mod: AdventureModule, public state: GamebookState, public sceneId: string) {}
+export class Runner {
+  private hops = 0;
+  constructor(public ctx: DmContext, public mod: AdventureModule, public state: GamebookState, public sceneId: string, public quests: Record<string, QuestStatus> = {}) {}
 
   async event(ev: PublicEvent) {
     await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "engine", summary: ev.title, payload: ev as unknown as Prisma.InputJsonValue, visibility: "player" } });
@@ -99,6 +122,21 @@ class Runner {
         case "reveal":
           await this.reveal(e.location, e.level);
           break;
+        case "quest":
+          await this.questStatus(e.quest, e.status);
+          break;
+        case "objective": {
+          const r = await completeObjective(this.ctx.sessionId, e.quest, e.objective);
+          if (!r) break;
+          if (r.activated) await this.event({ kind: "journal", title: `Yeni görev: ${r.quest.name}`, tone: "neutral" });
+          await this.event({ kind: "info", title: `Hedef tamamlandı: ${r.objective.description}`, detail: r.quest.name, tone: "good" });
+          break;
+        }
+        case "attitude": {
+          const r = await changeAttitude(this.ctx.sessionId, this.ctx.characterId, e.npc, e.delta);
+          if (r) await this.event({ kind: "info", title: `${r.npc.name}: ${r.label}`, detail: e.delta > 0 ? "Sana karşı tutumu yumuşadı." : "Sana karşı tutumu sertleşti.", tone: e.delta > 0 ? "good" : "bad" });
+          break;
+        }
         case "journal": {
           const scene = sceneById(this.mod, this.sceneId);
           await db.journalEntry.create({
@@ -111,10 +149,19 @@ class Runner {
     }
   }
 
+  async questStatus(questId: string, status: Exclude<QuestStatus, "unknown">) {
+    const r = await setQuestStatus(this.ctx.sessionId, questId, status);
+    if (!r) return;
+    this.quests[questId] = status;
+    if (status === "active") await this.event({ kind: "journal", title: `Yeni görev: ${r.quest.name}`, detail: r.quest.summary ?? undefined, tone: "neutral" });
+    else await this.event({ kind: "info", title: `Görev ${QUEST_STATUS_LABELS[status].toLocaleLowerCase("tr")}: ${r.quest.name}`, tone: status === "completed" ? "good" : "bad" });
+    if (status === "completed" && r.quest.xpReward > 0) await this.tool("award_xp", { amount: r.quest.xpReward, reason: r.quest.name }, true);
+  }
+
   /** Haritada mekân açar; yalnızca düzey yükseldiyse oyuncuya bildirim gösterir. */
   async reveal(locationKey: string, level: Exclude<DiscoveryLevel, "unknown">) {
     const changed = await revealLocations(this.ctx.sessionId, [{ id: locationKey, level }]);
-    const loc = this.mod.world ? WORLD_TEMPLATES[this.mod.world]?.locations.find((l) => l.key === locationKey) : undefined;
+    const loc = modulePlaces(this.mod)?.[locationKey];
     for (const c of changed) {
       if (!loc) continue;
       await this.event({ kind: "info", title: c.previous === "unknown" ? `Haritaya eklendi: ${loc.name}` : `Artık biliyorsun: ${loc.name}`, detail: DISCOVERY_LABELS[c.level], tone: "neutral" });
@@ -136,10 +183,29 @@ class Runner {
       this.state.visited.push(id);
       await this.applyEffects(scene.onEnter);
     }
+    if (await this.runTriggers(scene)) return;
     if (scene.ending) {
       this.state.ending = scene.ending;
       await this.event({ kind: "info", title: `Macera sona erdi: ${scene.ending.title}`, tone: scene.ending.kind === "victory" ? "good" : scene.ending.kind === "defeat" ? "bad" : "neutral" });
     }
+  }
+
+  /** Sahnenin koşullu olaylarını değerlendirir. true: bir olay başka sahneye geçirdi. */
+  async runTriggers(scene: Scene): Promise<boolean> {
+    if (!scene.triggers?.length || scene.ending) return false;
+    const c = await getOwnedCharacter(this.ctx.characterId, this.ctx.userId);
+    for (const t of dueTriggers(scene, snapshotOf(c, this.state, this.quests))) {
+      this.state.usedChoices.push(triggerRef(scene.id, t.id));
+      if (t.text) await this.narrate(t.text);
+      await this.applyEffects(t.effects);
+      if (await this.handleDown(false)) return true;
+      if (t.goto && t.goto !== scene.id && this.hops < MAX_SCENE_HOPS) {
+        this.hops++;
+        await this.enterScene(t.goto);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** Bir sonucu uygular: metin → etkiler → (varsa) yeni sahne. Kahraman öldüyse/bayıldıysa araya girer. */
@@ -148,6 +214,13 @@ class Runner {
     await this.applyEffects(o.effects);
     if (await this.handleDown(false)) return;
     if (o.goto && o.goto !== this.sceneId) await this.enterScene(o.goto);
+    else await this.checkTriggers();
+  }
+
+  /** Sahnede kalınan durumlarda (ör. gizli nesne bulundu, DM bayrak kurdu) koşullu olayları yeniden değerlendirir. */
+  async checkTriggers() {
+    const scene = sceneById(this.mod, this.sceneId);
+    if (scene && !this.state.ending) await this.runTriggers(scene);
   }
 
   /** 0 CP kontrolü (savaş dışı). true: akış durdu (ölüm). */
@@ -206,6 +279,7 @@ class Runner {
     const combat = await loadCombat(this.ctx.sessionId);
     if (!combat) return true;
     const spec = this.combatSpec();
+    const dmCombat = this.state.combat?.choiceId === DM_COMBAT;
     const c = await getOwnedCharacter(this.ctx.characterId, this.ctx.userId);
     if (c.deathSaveFailures >= 3) {
       await this.tool("end_combat", { outcome: "defeat" });
@@ -218,7 +292,10 @@ class Runner {
       this.state.combat = null;
       await reviveAtOne(c);
       if (spec?.defeat) await this.applyOutcome(spec.defeat);
-      else {
+      else if (dmCombat) {
+        await this.narrate("Yere yığılıyorsun. Gözlerini açtığında düşmanların çoktan gitmiş; yaralı ama hayattasın.");
+        await this.event({ kind: "heal", title: "1 CP ile kendine geldin", tone: "neutral" });
+      } else {
         await this.narrate("Yere yığılıyorsun. Gözlerini açtığında düşmanların çoktan gitmiş; ama görevin yarım kaldı.", "Yenilgi");
         this.state.ending = { kind: "defeat", title: "Yenilgi" };
         await this.event({ kind: "info", title: "Macera sona erdi: Yenilgi", tone: "bad" });
@@ -240,8 +317,9 @@ async function reviveAtOne(c: FullCharacter) {
   await db.characterCondition.deleteMany({ where: { characterId: c.id, condition: "unconscious" } });
 }
 
-function snapshotOf(c: FullCharacter, state: GamebookState): GamebookSnapshot {
+function snapshotOf(c: FullCharacter, state: GamebookState, quests: Record<string, QuestStatus> = {}): GamebookSnapshot {
   return {
+    quests,
     flags: state.flags,
     itemKeys: new Set(c.inventory.filter((i) => i.quantity > 0 && i.item?.key).map((i) => i.item!.key!)),
     gold: c.gp,
@@ -263,9 +341,11 @@ async function loadOwned(userId: string, sessionId: string) {
   if (session.mode !== "gamebook") throw new ApiError(409, "Bu bir hazır macera değil.");
   if (!session.characterId) throw new ApiError(409, "Bu macerada karakter yok.");
   const state = session.flags as unknown as GamebookState | null;
-  const mod = state ? MODULE_BY_KEY[state.moduleKey] : undefined;
-  if (!state || !mod || !session.currentSceneId) throw new ApiError(409, "Macera verisi bozuk.");
-  return { session, state, mod, characterId: session.characterId };
+  const loaded = state ? await loadModule(state.moduleKey, session.ownerId) : null;
+  if (!state || !loaded || !session.currentSceneId) throw new ApiError(409, "Macera verisi bozuk.");
+  if (!sceneById(loaded.mod, session.currentSceneId)) throw new ApiError(409, "Bulunduğun sahne kampanyadan silinmiş. DM'in seni başka bir sahneye taşıması gerekiyor.");
+  const quests = loaded.campaignId ? await sessionQuestStatuses(session.id) : {};
+  return { session, state, mod: loaded.mod, characterId: session.characterId, quests };
 }
 
 async function saveState(sessionId: string, r: Runner) {
@@ -282,8 +362,10 @@ async function saveState(sessionId: string, r: Runner) {
 // ─────────────────────────────── genel API ───────────────────────────────
 
 export async function createGamebook(userId: string, input: { characterId: string; moduleKey: string; title?: string }) {
-  const mod = MODULE_BY_KEY[input.moduleKey];
-  if (!mod) throw new ApiError(400, "Bilinmeyen macera.");
+  const loaded = await loadModule(input.moduleKey, userId);
+  if (!loaded) throw new ApiError(400, "Bilinmeyen macera.");
+  if (loaded.errors.length) throw new ApiError(422, "Kampanya henüz oynanabilir değil; Stüdyo'daki doğrulama hatalarını düzelt.", loaded.errors);
+  const mod = loaded.mod;
   const character = await getOwnedCharacter(input.characterId, userId);
   if (character.deathSaveFailures >= 3) throw new ApiError(400, "Ölü bir karakterle maceraya çıkılamaz.");
   if (character.currentHp === 0) throw new ApiError(400, "Karakterin 0 CP'de. Önce dinlen.");
@@ -294,6 +376,7 @@ export async function createGamebook(userId: string, input: { characterId: strin
     data: {
       ownerId: userId, characterId: character.id, mode: "gamebook", title: input.title?.trim() || mod.title, premise: mod.summary,
       currentSceneId: mod.start, flags: state as unknown as Prisma.InputJsonValue,
+      campaignId: loaded.campaignId, worldId: loaded.worldId,
     },
   });
   const r = new Runner({ userId, sessionId: session.id, characterId: character.id }, mod, state, mod.start);
@@ -304,20 +387,20 @@ export async function createGamebook(userId: string, input: { characterId: strin
 }
 
 export async function gamebookAct(userId: string, sessionId: string, action: GamebookAction) {
-  const { session, state, mod, characterId } = await loadOwned(userId, sessionId);
+  const { session, state, mod, characterId, quests } = await loadOwned(userId, sessionId);
   if (session.status !== "active" || state.ending) throw new ApiError(409, "Bu macera tamamlanmış.");
   if (running.has(sessionId)) throw new ApiError(409, "Önceki eylem hâlâ işleniyor.");
   running.add(sessionId);
   try {
     const ctx: DmContext = { userId, sessionId, characterId };
-    const r = new Runner(ctx, mod, state, session.currentSceneId!);
+    const r = new Runner(ctx, mod, state, session.currentSceneId!, quests);
     const combat = await loadCombat(sessionId);
 
     if (action.type === "choice") {
       if (combat) throw new ApiError(409, "Savaş sürüyor.");
       const scene = sceneById(mod, r.sceneId)!;
       const c = await getOwnedCharacter(characterId, userId);
-      const choice = availableChoices(scene, snapshotOf(c, state)).find((x) => x.id === action.choiceId);
+      const choice = availableChoices(scene, snapshotOf(c, state, quests)).find((x) => x.id === action.choiceId);
       if (!choice) throw new ApiError(409, "Bu seçim şu anda mümkün değil.");
       state.usedChoices.push(choiceRef(scene.id, choice.id));
       await r.playerAction(choice.label);
@@ -391,7 +474,7 @@ async function drinkPotion(r: Runner, inCombat: boolean) {
 export async function gamebookView(userId: string, sessionId: string) {
   const base = await publicView(sessionId, userId);
   if (!base || base.mode !== "gamebook") return null;
-  const { session, state, mod, characterId } = await loadOwned(userId, sessionId);
+  const { session, state, mod, characterId, quests } = await loadOwned(userId, sessionId);
   const c = await getOwnedCharacter(characterId, userId);
   const scene = sceneById(mod, session.currentSceneId!) as Scene;
   const combat = await loadCombat(sessionId);
@@ -399,7 +482,7 @@ export async function gamebookView(userId: string, sessionId: string) {
 
   const choices = combat || ended
     ? []
-    : availableChoices(scene, snapshotOf(c, state)).map((ch) => ({ id: ch.id, label: ch.label, hint: hintFor(ch), kind: ch.check ? "check" : ch.combat ? "combat" : "plain" }));
+    : availableChoices(scene, snapshotOf(c, state, quests)).map((ch) => ({ id: ch.id, label: ch.label, hint: hintFor(ch), kind: ch.check ? "check" : ch.combat ? "combat" : "plain" }));
 
   let combatActions = null;
   if (combat) {

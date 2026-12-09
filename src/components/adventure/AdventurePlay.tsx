@@ -70,6 +70,21 @@ export function AdventurePlay({ initial, aiReady, volumes }: { initial: Adventur
     }
   }, []);
 
+  const busyRef = useRef(false);
+  useEffect(() => {
+    busyRef.current = busy;
+  }, [busy]);
+  // Kampanya oturumunda DM canlı müdahale edebilir: boştayken görünümü periyodik yenile
+  useEffect(() => {
+    if (!view.live || view.status !== "active") return;
+    const t = setInterval(async () => {
+      if (document.hidden || busyRef.current) return;
+      const res = await fetch(`/api/adventures/${view.id}`).catch(() => null);
+      if (res?.ok && !busyRef.current) setView((await res.json()) as AdventureView);
+    }, 6000);
+    return () => clearInterval(t);
+  }, [view.id, view.live, view.status]);
+
   // Yeni macera: açılış anlatımını otomatik iste
   useEffect(() => {
     if (!openedRef.current && aiReady && view.transcript.length === 0 && !view.rollRequest && view.status === "active") {

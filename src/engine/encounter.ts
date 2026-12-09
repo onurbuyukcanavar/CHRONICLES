@@ -133,3 +133,30 @@ export const HEALTH_BUCKET_LABELS: Record<ReturnType<typeof healthBucket>, strin
 export function encounterXp(defeated: { refId: string }[]) {
   return defeated.reduce((s, c) => s + (MONSTER_BY_KEY[c.refId]?.xp ?? 0), 0);
 }
+
+// ─────────────────────────────── karşılaşma zorluğu ───────────────────────────────
+
+/** SRD 5.2 "XP Budget per Character" tablosu: seviye → [Düşük, Orta, Yüksek]. */
+export const XP_BUDGET_PER_CHARACTER: Record<number, [number, number, number]> = {
+  1: [50, 75, 100], 2: [100, 150, 200], 3: [150, 225, 400], 4: [250, 375, 500], 5: [500, 750, 1100],
+  6: [600, 1000, 1400], 7: [750, 1300, 1700], 8: [1000, 1700, 2100], 9: [1300, 2000, 2600], 10: [1600, 2300, 3100],
+  11: [1900, 2900, 4100], 12: [2200, 3700, 4700], 13: [2600, 4200, 5400], 14: [2900, 4900, 6200], 15: [3300, 5400, 7800],
+  16: [3800, 6100, 9800], 17: [4500, 7200, 11700], 18: [5000, 8700, 14200], 19: [5500, 10700, 17200], 20: [6400, 13200, 22000],
+};
+
+export type EncounterDifficulty = "trivial" | "low" | "moderate" | "high" | "deadly";
+export const ENCOUNTER_DIFFICULTY_LABELS: Record<EncounterDifficulty, string> = {
+  trivial: "Önemsiz", low: "Düşük", moderate: "Orta", high: "Yüksek", deadly: "Ölümcül",
+};
+
+/**
+ * Karşılaşmanın toplam canavar XP'sini grup bütçesiyle karşılaştırır.
+ * Yüksek bütçenin üstü "Ölümcül", düşük bütçenin yarısının altı "Önemsiz" olarak işaretlenir (uyarı amaçlı).
+ */
+export function encounterDifficulty(monsters: { key: string; count: number }[], partyLevel: number, partySize = 1) {
+  const xp = monsters.reduce((s, m) => s + (MONSTER_BY_KEY[m.key]?.xp ?? 0) * m.count, 0);
+  const lv = Math.min(20, Math.max(1, Math.round(partyLevel)));
+  const [low, moderate, high] = XP_BUDGET_PER_CHARACTER[lv].map((v) => v * Math.max(1, partySize));
+  const rating: EncounterDifficulty = xp > high ? "deadly" : xp > moderate ? "high" : xp > low ? "moderate" : xp >= low / 2 ? "low" : "trivial";
+  return { xp, budget: { low, moderate, high }, rating };
+}

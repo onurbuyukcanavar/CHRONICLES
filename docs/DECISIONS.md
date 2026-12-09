@@ -127,3 +127,38 @@ Model kimlik ezberlemek yerine mekân adlarını kullanır: `set_scene.location`
 eşleşirse konum işaretlenir; `reveal_location` yalnızca listedeki adları kabul eder, aksi hâlde hata döner ve model
 düzeltir. Dünya özeti sistem istemine bir kez, kırpılarak (en çok 60 mekân, 80 yol) eklenir; DM sırları yalnızca
 sunucu tarafı istemde bulunur.
+
+### 23. Kampanyalar oyun kitabı modülüne derlenir
+DM Stüdyosu ayrı bir "kampanya oynatıcısı" yazmak yerine kampanyayı mevcut `AdventureModule` biçimine derler. Böylece
+kullanıcının kampanyası AI olmadan, hazır maceralarla aynı motor, aynı savaş/zar kuralları ve aynı doğrulayıcıyla
+oynanır; doğrulayıcıdaki her iyileştirme iki tarafa da yarar. Kampanya her istekte veritabanından derlenir (önbellek
+yok): DM'in oyun sırasındaki düzenlemeleri anında yansır; bedeli küçük bir sorgu maliyetidir. Bulunulan sahne
+silinirse oturum açık bir hata verir ve DM Canlı panelden oyuncuyu başka sahneye taşır.
+
+### 24. Sahne geçişleri seçim + sonuç satırlarıdır
+Şemadaki eski `SceneConnection` (tek koşul alanlı kenar) yerine `SceneChoice` + `ChoiceOutcome` kullanıldı: bir seçim
+türüne göre bir (düz), iki (kontrol: başarı/başarısızlık) ya da üç (savaş: zafer/yenilgi/kaçış) sonuca sahiptir; her
+sonucun metni, etkileri ve hedef sahnesi ayrı satırdır ve sorgulanabilir (ör. "bu sahneye hangi seçimler gidiyor").
+Koşul ve etki listeleri motor tipleriyle birebir aynı `Json` biçimindedir ve zod ile doğrulanır; tek dev JSON alanı yoktur.
+Seçim kimlikleri yeniden kaydetmede korunur ki süren oyunlardaki "bir kez" kayıtları bozulmasın.
+
+### 25. Koşullu olaylar hem girişte hem sahne içinde değerlendirilir
+"Sahne C'de mektup bulunursa Sahne E açılır" türü kurallar sahnenin `triggers` listesidir: koşul (bayrak, eşya, altın,
+görev durumu…), metin, etkiler ve isteğe bağlı geçiş. Sahneye girişte ve sahnede kalınan her sonuçtan (ör. arama
+kontrolü, DM'in bayrağı) sonra değerlendirilir; her olay oturum başına bir kez tetiklenir. Zincirleme geçişler 8 ile
+sınırlıdır (sonsuz döngü koruması). Gizli nesneler `obj:<id>` bayrağı ürettiği için editörde koşul olarak seçilebilir.
+
+### 26. Görev ve NPC tutumu oturum tablolarında, adla eşleşen AI araçlarıyla
+Görev durumu `QuestProgress`, NPC tutumu `NpcRelationship` (-100..100) tablolarında oturum başına tutulur; tasarımdaki
+varsayılan tutum yalnızca başlangıç değeridir. Motor etkileri (`quest`, `objective`, `attitude`), AI araçları
+(`update_quest`, `complete_objective`, `npc_attitude`) ve Canlı DM aynı servis fonksiyonlarını çağırır. Görev XP'si
+tamamlanınca motor tarafından bir kez verilir (AI'ın ayrıca XP vermesi istemde yasaklanır). AI kimlik ezberlemez;
+adlar Türkçe büyük/küçük harf duyarsız eşlenir, bilinmeyen ad hata olarak döner.
+
+### 27. Canlı DM müdahaleleri motor üzerinden ve iki ayrı kayıtla
+Canlı DM hiçbir sayıyı doğrudan yazmaz: eşya/altın/XP/savaş/olay müdahaleleri AI DM'in kullandığı yürütücüden
+(`executeTool`) ya da hazır macera motorundan (`Runner`) geçer, böylece kurallar ve sınırlar aynı kalır. Oyuncu eylemiyle
+aynı oturum kilidini kullanır. Her müdahale `AuditLog(live.*)` ve DM'e özel `StoryEvent(visibility=dm)` olarak yazılır;
+oyuncuya görünen sonuçlar ayrıca oyuncu olayı olarak eklenir. AI DM oturumlarında müdahaleler `dm-directive` olarak
+kaydedilir ve AI'ya bir sonraki durum mesajında "DM MÜDAHALESİ" olarak iletilir — ek AI çağrısı yapılmaz. Yetki
+kampanya sahipliğidir; bugün oyuncu ile DM aynı hesaptır, çok oyunculu oturumda (DM ≠ oyuncu) aynı kontrol geçerli kalır.

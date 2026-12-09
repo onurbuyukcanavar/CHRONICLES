@@ -14,7 +14,7 @@ const PHASES = [
   { n: 1, name: "Karakter & Kural Motoru", done: true },
   { n: 2, name: "Solo Macera (AI DM) & Günlük", done: true },
   { n: 3, name: "Dünya & Atmosfer", done: true },
-  { n: 4, name: "DM Stüdyosu", done: false },
+  { n: 4, name: "DM Stüdyosu", done: true },
   { n: 5, name: "Atölye & Ansiklopedi", done: false },
 ];
 
@@ -40,7 +40,7 @@ export default async function Dashboard() {
       <section className="mb-8 grid gap-4 sm:grid-cols-3">
         <QuickCard href="/characters/new" icon={<Plus size={22} />} title="Yeni Karakter" text="Tür, sınıf ve geçmiş seç; kurallar motoru gerisini hesaplar." />
         <QuickCard href="/adventure" icon={<Swords size={22} />} title="Solo Macera" text="Hazır maceraları AI olmadan oyna ya da AI DM ile serbest maceraya çık." />
-        <QuickCard href="/studio" icon={<Castle size={22} />} title="DM Stüdyosu" text="Kendi dünyanı ve senaryonu hazırla." badge="Phase 4" />
+        <QuickCard href="/studio" icon={<Castle size={22} />} title="DM Stüdyosu" text="Kampanya kur, sahneleri bağla, oyunu canlı yönet." />
       </section>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

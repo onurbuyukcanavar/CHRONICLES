@@ -12,11 +12,15 @@ const DIFFICULTIES = [
 ];
 
 type ModuleOption = { key: string; title: string; summary: string; levels: string; minutes: number };
+type CampaignOption = { id: string; name: string; summary: string; levels: string; scenes: number; draft: boolean };
 
 export function NewAdventureForm({
-  characters, tones, modules, aiReady, aiLabel, worlds = [],
+  characters, tones, modules, aiReady, aiLabel, worlds = [], campaigns = [], initialCampaign,
 }: {
   worlds?: { id: string; name: string }[];
+  /** DM Stüdyosu kampanyaları (yayınlanmış + test edilen taslak) */
+  campaigns?: CampaignOption[];
+  initialCampaign?: string;
   characters: { id: string; label: string }[];
   tones: { value: string; label: string }[];
   modules: ModuleOption[];
@@ -24,8 +28,12 @@ export function NewAdventureForm({
   aiLabel: string | null;
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<"gamebook" | "solo">(aiReady ? "solo" : "gamebook");
-  const [form, setForm] = useState({ characterId: characters[0]?.id ?? "", title: "", premise: "", tone: "dark", difficulty: "normal", moduleKey: modules[0]?.key ?? "", worldId: "" });
+  const [mode, setMode] = useState<"gamebook" | "solo">(initialCampaign || !aiReady ? "gamebook" : "solo");
+  const [form, setForm] = useState({
+    characterId: characters[0]?.id ?? "", title: "", premise: "", tone: "dark", difficulty: "normal",
+    moduleKey: initialCampaign ? `campaign:${initialCampaign}` : modules[0]?.key ?? "", worldId: "", campaignId: initialCampaign ?? "",
+  });
+  const camp = form.moduleKey.startsWith("campaign:") ? campaigns.find((c) => `campaign:${c.id}` === form.moduleKey) : undefined;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const mod = modules.find((m) => m.key === form.moduleKey);
@@ -37,11 +45,11 @@ export function NewAdventureForm({
     const body =
       mode === "gamebook"
         ? { mode, characterId: form.characterId, moduleKey: form.moduleKey }
-        : { mode, characterId: form.characterId, title: form.title, premise: form.premise, tone: form.tone, difficulty: form.difficulty, worldId: form.worldId || null };
+        : { mode, characterId: form.characterId, title: form.title, premise: form.premise, tone: form.tone, difficulty: form.difficulty, worldId: form.campaignId ? null : form.worldId || null, campaignId: form.campaignId || null };
     const res = await fetch("/api/adventures", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setError(data.error ?? "Macera oluşturulamadı");
+      setError([data.error ?? "Macera oluşturulamadı", ...(Array.isArray(data.details) ? data.details.slice(0, 3) : [])].join(" — "));
       setBusy(false);
       return;
     }
@@ -81,9 +89,22 @@ export function NewAdventureForm({
         <>
           <Field label="Macera">
             <Select value={form.moduleKey} onChange={(e) => setForm({ ...form, moduleKey: e.target.value })}>
-              {modules.map((m) => <option key={m.key} value={m.key}>{m.title}</option>)}
+              <optgroup label="Hazır maceralar">
+                {modules.map((m) => <option key={m.key} value={m.key}>{m.title}</option>)}
+              </optgroup>
+              {campaigns.length > 0 && (
+                <optgroup label="Kampanyalarım (DM Stüdyosu)">
+                  {campaigns.map((c) => <option key={c.id} value={`campaign:${c.id}`}>{c.name}{c.draft ? " (taslak — test)" : ""}</option>)}
+                </optgroup>
+              )}
             </Select>
           </Field>
+          {camp && (
+            <div className="rounded-lg border border-line bg-night/40 p-3 text-sm">
+              <p className="text-parchment-dim">{camp.summary || "Stüdyo'da hazırladığın kampanya."}</p>
+              <p className="mt-2 text-[11px] text-text-faint">Önerilen seviye {camp.levels} · {camp.scenes} sahne · Canlı DM panelinden yönetebilirsin</p>
+            </div>
+          )}
           {mod && (
             <div className="rounded-lg border border-line bg-night/40 p-3 text-sm">
               <p className="text-parchment-dim">{mod.summary}</p>
@@ -100,12 +121,20 @@ export function NewAdventureForm({
           <Field label="Macera adı">
             <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Kül Vadisi'nin Sırrı" minLength={2} maxLength={80} required />
           </Field>
-          <Field label="Dünya" hint={worlds.length ? "Kendi dünyanı seçersen DM mekânlarını kullanır ve keşfettikçe haritan açılır." : "Dünya Kütüphanesi'nde bir dünya kurarsan burada seçebilirsin."}>
+          {campaigns.length > 0 && (
+            <Field label="Kampanya" hint="Seçersen AI DM, Stüdyo'daki sahneleri, NPC'leri ve görevleri hikâye iskeleti olarak kullanır.">
+              <Select value={form.campaignId} onChange={(e) => setForm({ ...form, campaignId: e.target.value })}>
+                <option value="">Kampanya yok — serbest hikâye</option>
+                {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+          )}
+          {!form.campaignId && <Field label="Dünya" hint={worlds.length ? "Kendi dünyanı seçersen DM mekânlarını kullanır ve keşfettikçe haritan açılır." : "Dünya Kütüphanesi'nde bir dünya kurarsan burada seçebilirsin."}>
             <Select value={form.worldId} onChange={(e) => setForm({ ...form, worldId: e.target.value })} disabled={!worlds.length}>
               <option value="">DM özgün bir dünya kursun</option>
               {worlds.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
             </Select>
-          </Field>
+          </Field>}
           <Field label="Fikir (isteğe bağlı)" hint="Boş bırakırsan DM karakterinin geçmişinden yola çıkar.">
             <Textarea rows={3} value={form.premise} onChange={(e) => setForm({ ...form, premise: e.target.value })} maxLength={1000} placeholder="Kayıp bir kervanın izini süren bir paralı asker…" />
           </Field>

@@ -62,6 +62,70 @@ ${locs.join("\n") || "(henüz mekân yok)"}
 ${links.join("\n") || "(yok)"}`;
 }
 
+/** DM Stüdyosu kampanyası — AI DM için hikâye iskeleti (DM sırları dahil). */
+export interface PromptCampaign {
+  name: string;
+  summary: string | null;
+  mainStory: string | null;
+  mainConflict: string | null;
+  antagonist: string | null;
+  turningPoints: string | null;
+  secrets: string | null;
+  scenes: { name: string; location: string | null; description: string; isStart: boolean; dmNotes: string | null; hiddenInfo: string | null; successConditions: string | null; failureConditions: string | null; exits: string[]; ending: string | null }[];
+  npcs: { name: string; occupation: string | null; personality: string | null; speechStyle: string | null; motivation: string | null; secrets: string | null; knowledge: string | null; attitude: string; location: string | null }[];
+  quests: { name: string; kind: string; summary: string | null; description: string | null; giver: string | null; parent: string | null; xp: number; objectives: string[] }[];
+}
+
+/** Kampanya bölümü: AI DM hikâyenin omurgasını izler ama oyuncunun özgürlüğünü kısıtlamaz. Bağlam için kırpılır. */
+export function campaignSection(c: PromptCampaign) {
+  const scenes = c.scenes.slice(0, 40).map((s) => {
+    const bits = [`- ${s.isStart ? "[BAŞLANGIÇ] " : ""}${s.ending ? `[SON: ${s.ending}] ` : ""}${s.name}${s.location ? ` @ ${s.location}` : ""}: ${cut(s.description, 260)}`];
+    if (s.dmNotes) bits.push(`  DM notu: ${cut(s.dmNotes, 220)}`);
+    if (s.hiddenInfo) bits.push(`  Oyuncudan gizli: ${cut(s.hiddenInfo, 220)}`);
+    if (s.successConditions) bits.push(`  Başarı: ${cut(s.successConditions, 140)}`);
+    if (s.failureConditions) bits.push(`  Başarısızlık: ${cut(s.failureConditions, 140)}`);
+    if (s.exits.length) bits.push(`  Geçişler: ${s.exits.slice(0, 6).join("; ")}`);
+    return bits.join("\n");
+  });
+  const npcs = c.npcs.slice(0, 40).map((n) =>
+    [
+      `- ${n.name}${n.occupation ? ` (${n.occupation})` : ""}${n.location ? ` @ ${n.location}` : ""} — başlangıç tutumu: ${n.attitude}`,
+      n.personality && `  Kişilik: ${cut(n.personality, 160)}`,
+      n.speechStyle && `  Konuşma: ${cut(n.speechStyle, 120)}`,
+      n.motivation && `  Motivasyon: ${cut(n.motivation, 160)}`,
+      n.knowledge && `  Bildikleri: ${cut(n.knowledge, 200)}`,
+      n.secrets && `  Sırrı: ${cut(n.secrets, 200)}`,
+    ].filter(Boolean).join("\n"),
+  );
+  const quests = c.quests.slice(0, 30).map((q) =>
+    [
+      `- ${q.name} [${q.kind}${q.xp ? `, ${q.xp} XP` : ""}]${q.giver ? ` — veren: ${q.giver}` : ""}${q.parent ? ` — önceki görev: ${q.parent}` : ""}: ${cut(q.summary || q.description, 220)}`,
+      ...q.objectives.slice(0, 12).map((o, i) => `  ${i + 1}. ${cut(o, 140)}`),
+    ].join("\n"),
+  );
+  const facts = [
+    c.summary && `Özet: ${cut(c.summary, 400)}`,
+    c.mainStory && `Ana hikâye: ${cut(c.mainStory, 1500)}`,
+    c.mainConflict && `Ana çatışma: ${cut(c.mainConflict, 500)}`,
+    c.antagonist && `Antagonist: ${cut(c.antagonist, 500)}`,
+    c.turningPoints && `Dönüm noktaları: ${cut(c.turningPoints, 800)}`,
+    c.secrets && `Kampanya sırları: ${cut(c.secrets, 1000)}`,
+  ].filter(Boolean);
+  return `# Kampanya: ${c.name}
+Bu macera DM'in hazırladığı kampanyayı izler. Sahneleri, NPC'leri ve görevleri bu iskeletten al; oyuncu farklı bir yol seçerse zorla geri çekme, hikâyeyi dönüm noktalarına doğal biçimde bağla.
+- Başlangıç sahnesinden başla. Oyuncu bir görevi öğrenince update_quest(active); hedefler bitince complete_objective; görev bitince update_quest(completed). Görev XP'sini award_xp ile ayrıca verme.
+- NPC'ler kişiliklerine ve tutumlarına göre davranır; oyuncunun eylemi tutumu değiştirdiğinde npc_attitude çağır. Güncel tutumlar durum mesajındadır.
+- Durum mesajındaki "DM MÜDAHALESİ" satırları masadaki insan DM'in kararlarıdır; bunlara uy.
+- DM notları, "oyuncudan gizli" bilgiler ve sırlar ancak oyuncu kendisi keşfederse açığa çıkar.
+${facts.join("\n")}
+## Sahneler
+${scenes.join("\n") || "(yok)"}
+## NPC'ler
+${npcs.join("\n") || "(yok)"}
+## Görevler
+${quests.join("\n") || "(yok)"}`;
+}
+
 export function buildSystemPrompt(opts: {
   character: FullCharacter;
   premise: string | null;
@@ -70,6 +134,7 @@ export function buildSystemPrompt(opts: {
   narrationStyle: string;
   itemKeys: string[];
   world?: PromptWorld | null;
+  campaign?: PromptCampaign | null;
 }) {
   const c = opts.character;
   const cls = CLASSES[c.classes[0]?.classKey ?? ""];
@@ -123,7 +188,7 @@ ${c.appearance ? `Görünüş: ${c.appearance}\n` : ""}${persona}
 # Macera
 ${opts.premise ? `Oyuncunun istediği macera: ${opts.premise}` : "Oyuncu belirli bir fikir vermedi: karakterin geçmişinden ve hedeflerinden beslenen özgün bir macera başlat."}
 
-${opts.world ? worldSection(opts.world) + "\n\n" : ""}# Kullanılabilir SRD canavarları (start_combat anahtarları)
+${opts.world ? worldSection(opts.world) + "\n\n" : ""}${opts.campaign ? campaignSection(opts.campaign) + "\n\n" : ""}# Kullanılabilir SRD canavarları (start_combat anahtarları)
 ${monsterList}
 
 # Katalog eşya anahtarları (give_item)

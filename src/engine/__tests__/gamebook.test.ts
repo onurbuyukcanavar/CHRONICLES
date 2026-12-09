@@ -124,3 +124,49 @@ describe("dünya ve atmosfer doğrulaması", () => {
     for (const mod of ADVENTURE_MODULES.filter((x) => x.world)) for (const s of mod.scenes) expect(s.place, `${mod.key}/${s.id}`).toBeTruthy();
   });
 });
+
+describe("koşullu olaylar, görevler ve NPC tutumu", async () => {
+  const { dueTriggers, triggerRef } = await import("../gamebook");
+  const mod = (): AdventureModule => ({
+    key: "k", title: "K", summary: "", levelRange: [1, 1], estimatedMinutes: 1, start: "a",
+    quests: { q1: { name: "Mektup", xp: 50, objectives: { o1: "Mektubu bul" } } },
+    npcs: { n1: { name: "Hancı" } },
+    scenes: [
+      {
+        id: "a", title: "A", location: "", mood: "calm", lighting: "bright", timeOfDay: "noon", text: "",
+        triggers: [{ id: "t1", requires: { flag: "mektup" }, text: "Mektup titriyor.", goto: "e" }],
+        choices: [{ id: "git", label: "Git", goto: "b", effects: [{ type: "quest", quest: "q1", status: "active" }, { type: "attitude", npc: "n1", delta: 10 }] }],
+      },
+      { id: "b", title: "B", location: "", mood: "calm", lighting: "bright", timeOfDay: "noon", text: "", choices: [{ id: "son", label: "Bitir", goto: "e", requires: { quest: { id: "q1", status: "active" } } }, { id: "geri", label: "Dön", goto: "a" }] },
+      { id: "e", title: "E", location: "", mood: "calm", lighting: "bright", timeOfDay: "noon", text: "", choices: [], ending: { kind: "victory", title: "Son" } },
+    ],
+  });
+
+  it("geçerli görev/NPC referanslarını ve tetikleyici bağlantısını kabul eder", () => {
+    expect(validateModule(mod())).toEqual([]);
+  });
+
+  it("bilinmeyen görev, hedef ve NPC'yi; kırık tetikleyiciyi yakalar", () => {
+    const m = mod();
+    m.scenes[0].choices[0].effects = [{ type: "quest", quest: "yok", status: "completed" }, { type: "objective", quest: "q1", objective: "o9" }, { type: "attitude", npc: "n9", delta: 500 }];
+    m.scenes[0].triggers = [{ id: "t1", goto: "a" }, { id: "t1", goto: "zz" }];
+    const errs = validateModule(m).join("\n");
+    expect(errs).toContain("bilinmeyen görev");
+    expect(errs).toContain("bilinmeyen görev hedefi");
+    expect(errs).toContain("bilinmeyen NPC");
+    expect(errs).toContain("-100..100");
+    expect(errs).toContain("aynı sahneye yönlendiremez");
+    expect(errs).toContain("yinelenen olay kimliği");
+    expect(errs).toContain("kırık bağlantı → zz");
+  });
+
+  it("tetikleyici koşul sağlanınca bir kez tetiklenir; görev koşulu durumla eşleşir", () => {
+    const scene = mod().scenes[0];
+    expect(dueTriggers(scene, snap())).toEqual([]);
+    expect(dueTriggers(scene, snap({ flags: { mektup: true } })).map((t) => t.id)).toEqual(["t1"]);
+    expect(dueTriggers(scene, snap({ flags: { mektup: true }, usedChoices: new Set([triggerRef("a", "t1")]) }))).toEqual([]);
+    const b = mod().scenes[1];
+    expect(availableChoices(b, snap()).map((c) => c.id)).toEqual(["geri"]);
+    expect(availableChoices(b, snap({ quests: { q1: "active" } })).map((c) => c.id)).toEqual(["son", "geri"]);
+  });
+});

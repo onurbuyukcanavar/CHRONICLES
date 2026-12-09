@@ -2,7 +2,7 @@
 // AI DM ve Hazır Macera ekranlarının ortak parçaları: anlatım kayıtları, olay kartları ve yan panel.
 import Link from "next/link";
 import { useMemo } from "react";
-import { Dices, Flame, Heart, ScrollText, Shield, Skull, Sparkles, Swords } from "lucide-react";
+import { CheckCircle2, Circle, Dices, Flame, Heart, ScrollText, Shield, Skull, Sparkles, Swords, Users } from "lucide-react";
 import type { Volumes } from "@/audio/ambience";
 import { SceneAtmosphere } from "@/components/atmosphere/SceneAtmosphere";
 import { AdventureMap } from "@/components/world/AdventureMap";
@@ -86,6 +86,50 @@ export function AdventureSidebar({ view, volumes }: { view: AdventureView; volum
           {c.conditions.length > 0 && (
             <div className="mt-3 flex flex-wrap gap-1.5">{c.conditions.map((x) => <Badge key={x} tone="ember">{x}</Badge>)}</div>
           )}
+        </Panel>
+      )}
+
+      {view.quests.length > 0 && (
+        <Panel className="p-4">
+          <PanelTitle icon={<ScrollText size={14} />}>Görevler</PanelTitle>
+          <ul className="space-y-2.5 text-sm">
+            {view.quests.map((q) => (
+              <li key={q.id}>
+                <p className="flex items-center gap-2">
+                  <span className={cx(q.status === "active" ? "text-parchment" : "text-text-muted", q.status === "failed" && "line-through")}>{q.name}</span>
+                  {q.status !== "active" && <Badge tone={q.status === "completed" ? "emerald" : "bordo"}>{q.status === "completed" ? "Tamamlandı" : "Başarısız"}</Badge>}
+                  {q.kind === "main" && q.status === "active" && <Badge tone="gold">Ana</Badge>}
+                </p>
+                {q.summary && q.status === "active" && <p className="text-xs text-text-faint">{q.summary}</p>}
+                {q.status === "active" && (
+                  <ul className="mt-1 space-y-0.5">
+                    {q.objectives.map((o) => (
+                      <li key={o.id} className={cx("flex items-start gap-1.5 text-xs", o.done ? "text-text-faint line-through" : "text-text-muted")}>
+                        {o.done ? <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald" /> : <Circle size={12} className="mt-0.5 shrink-0" />}
+                        {o.description}{o.optional && " (isteğe bağlı)"}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {(view.npcs.length > 0 || (view.scene?.npcs?.length ?? 0) > 0) && (
+        <Panel className="p-4">
+          <PanelTitle icon={<Users size={14} />}>Tanıdıklar</PanelTitle>
+          {view.scene?.npcs && view.scene.npcs.length > 0 && <p className="mb-2 text-xs text-text-faint">Burada: {view.scene.npcs.map((n) => n.name).join(", ")}</p>}
+          <ul className="space-y-1 text-sm">
+            {view.npcs.map((n) => (
+              <li key={n.id} className="flex items-center gap-2">
+                <span className="text-parchment">{n.name}</span>
+                {n.occupation && <span className="truncate text-xs text-text-faint">{n.occupation}</span>}
+                <Badge tone={n.attitude === "friendly" || n.attitude === "helpful" ? "emerald" : n.attitude === "hostile" || n.attitude === "unfriendly" ? "bordo" : "default"} className="ml-auto">{n.label}</Badge>
+              </li>
+            ))}
+          </ul>
         </Panel>
       )}
 
