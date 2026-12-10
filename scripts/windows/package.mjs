@@ -7,6 +7,11 @@ import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, re
 import { dirname, join } from "node:path";
 
 const root = process.cwd();
+if (!/provider\s*=\s*"sqlite"/.test(readFileSync(join(root, "prisma", "schema.prisma"), "utf8"))) {
+  console.error("Masaüstü paketi SQLite sürümüne bağlıdır; proje artık Postgres kullanıyor.");
+  console.error("Paketi üretmek için: git checkout masaustu-v0.1.0 && npm install && npm run package:win");
+  process.exit(1);
+}
 const out = join(root, "release");
 const stage = join(out, "CHRONICLES-Kurulum");
 const files = join(stage, "files");

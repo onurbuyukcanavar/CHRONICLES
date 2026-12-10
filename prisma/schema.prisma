@@ -8,8 +8,10 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  // Havuzlanmış bağlantı (sunucusuz çalışma zamanı) ve şema işlemleri için doğrudan bağlantı
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 // ─────────────────────────── KİMLİK & AYARLAR ───────────────────────────
