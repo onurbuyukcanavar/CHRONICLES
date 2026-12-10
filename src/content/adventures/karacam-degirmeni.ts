@@ -14,6 +14,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
   scenes: [
     {
       id: "koy",
+      illustration: "karacam-koy",
       title: "Karaçam Köyü",
       location: "Karaçam köy meydanı",
       place: "karacam-koyu", weather: "wind", temperature: "cold", sound: "village-evening",
@@ -176,6 +177,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "kurt-saldirisi",
+      illustration: "karacam-kurtlar",
       title: "Kurt Sürüsü",
       location: "Karaçam Ormanı",
       place: "karacam-ormani", weather: "fog", visibility: "limited",
@@ -317,6 +319,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "degirmen-onu",
+      illustration: "karacam-degirmen",
       title: "Değirmenin Kapısı",
       location: "Karaçam Değirmeni, ön avlu",
       place: "degirmen", temperature: "cold",
@@ -486,6 +489,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "kript",
+      illustration: "karacam-kript",
       title: "Kemik Mahzeni",
       location: "Değirmenin altındaki eski mezarlık",
       place: "kemik-mahzeni", sound: "crypt",
@@ -559,6 +563,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "teslim",
+      illustration: "karacam-safak",
       title: "Kemikçi'nin Teslimi",
       location: "Karaçam köyü",
       place: "karacam-koyu",
@@ -578,6 +583,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "zafer",
+      illustration: "karacam-safak",
       title: "Şafakta Dönüş",
       location: "Karaçam köyü",
       place: "karacam-koyu",

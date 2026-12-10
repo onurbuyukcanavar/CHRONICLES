@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus, Users } from "lucide-react";
 import { ButtonLink, EmptyState, Meter, PageHeader } from "@/components/ui";
+import { CharacterSketch } from "@/components/sketch/CharacterSketch";
 import { requireUser } from "@/server/auth";
 import { db } from "@/server/db";
 import { CLASSES } from "@/content/srd/classes";
@@ -37,9 +38,9 @@ export default async function CharactersPage() {
               <li key={c.id} className="animate-rise" style={{ animationDelay: `${i * 40}ms` }}>
                 <Link href={`/characters/${c.id}`} className="panel panel-ornate group block p-5 transition-colors hover:border-gold-dim">
                   <div className="flex items-start gap-4">
-                    <span className="font-display grid h-14 w-14 shrink-0 place-items-center rounded-lg border border-gold-dim/50 bg-gradient-to-br from-bordo/70 to-night text-2xl text-gold-bright">
-                      {c.name.slice(0, 1).toLocaleUpperCase("tr")}
-                    </span>
+                    <div className="w-14 shrink-0 overflow-hidden rounded-lg border border-gold-dim/50">
+                      <CharacterSketch character={{ ...c, classKey: c.classes[0]?.classKey }} className="block h-auto w-full" />
+                    </div>
                     <div className="min-w-0">
                       <p className="font-display truncate text-lg text-parchment group-hover:text-gold-bright">{c.name}</p>
                       <p className="text-sm text-text-muted">{SPECIES[c.speciesKey]?.name} {cls?.name} · Sv. {c.level}</p>

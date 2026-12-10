@@ -79,6 +79,15 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 - **Phase 4 — DM Stüdyosu:** tamamlandı (Kampanya Oluşturucu, sahne grafiği ve Sahne Düzenleyici, koşullu geçişler ve olaylar, NPC/Görev yöneticileri, Karşılaşma Oluşturucu, Canlı DM Kontrolü)
 - **Phase 5 — Macera Atölyesi & Ansiklopedi:** tamamlandı (AI önerileri önizle/düzenle/kabul et, dallanan A/B/C/D kararlar, doğrulama raporu, kendi canavarların, kodeks keşif düzeyleri, Dünya Ansiklopedisi, büyü ve eşya filtreleri)
 
+## Eskizler
+
+- **Sahne eskizleri:** Karaçam Değirmeni'nin vurucu sahnelerinde (köy, kurt saldırısı, değirmen, kript, şafak) metnin
+  yanında küçük bir kurşun kalem çizim görünür; tıklayınca büyür. Sahneye `illustration` alanıyla bağlanır.
+- **Karakter eskizi:** Saç, göz, ten, yaş, görünüş ve ayırt edici özellik alanlarından otomatik çizilir (ör. "uzun
+  kızıl örgülü saç", "yara izi", "gözlük", "kapüşonlu"). Tür ve sınıf da görünümü etkiler. Sihirbazda canlı önizlenir,
+  karakter listesinde ve karakter sayfasında görünür.
+- Tüm çizimler kodla üretilir (SVG); dış görsel ya da AI çağrısı yoktur.
+
 ## Dünyalar, harita ve atmosfer
 
 - **Dünya Kütüphanesi** (`/worlds`): boş bir dünya kur ya da hazır *Karaçam Vadisi* bölgesini kopyala. Dünya bilgileri

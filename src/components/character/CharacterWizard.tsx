@@ -19,6 +19,7 @@ import { previewCharacter } from "@/engine/preview";
 import { choicesForLevel } from "@/engine/choices";
 import { formatModifier } from "@/engine/dice";
 import { Badge, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { CharacterSketch } from "@/components/sketch/CharacterSketch";
 
 const DRAFT_KEY = "chronicles:character-draft:v1";
 
@@ -360,7 +361,12 @@ function BasicsStep({ draft, set }: StepProps) {
   return (
     <>
       <StepTitle title="Kimsin, yolcu?">Karakterinin adı ve görünüşü. Ad dışındaki alanlar isteğe bağlıdır; sonra da düzenleyebilirsin.</StepTitle>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="flex flex-col gap-5 lg:flex-row-reverse lg:items-start">
+        <figure className="mx-auto w-36 shrink-0 lg:sticky lg:top-4">
+          <div className="overflow-hidden rounded-lg border border-gold-dim/50 shadow-lg"><CharacterSketch character={draft} className="block h-auto w-full" /></div>
+          <figcaption className="mt-1.5 text-center text-[11px] text-text-faint">Saç, göz, ten ve görünüş alanlarını doldurdukça eskiz güncellenir.</figcaption>
+        </figure>
+      <div className="grid flex-1 gap-4 sm:grid-cols-2">
         <Field label="Karakter adı" className="sm:col-span-2">
           <Input value={draft.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} placeholder="ör. Selvira Karayel" autoFocus />
         </Field>
@@ -379,6 +385,7 @@ function BasicsStep({ draft, set }: StepProps) {
         <Field label="Ayırt edici özellikler"><Input value={draft.distinguishingMarks ?? ""} onChange={(e) => set({ distinguishingMarks: e.target.value })} placeholder="yara izi, dövme, tuhaf bir alışkanlık…" /></Field>
         <Field label="Görünüş" className="sm:col-span-2"><Textarea value={draft.appearance ?? ""} onChange={(e) => set({ appearance: e.target.value })} /></Field>
         <Field label="Kısa tanım" className="sm:col-span-2"><Textarea value={draft.description ?? ""} onChange={(e) => set({ description: e.target.value })} placeholder="Onu bir cümleyle anlat." /></Field>
+      </div>
       </div>
     </>
   );
@@ -825,9 +832,12 @@ function SummaryStep({ draft, preview }: { draft: Draft; preview: ReturnType<typ
   const { built, sheet } = preview;
   return (
     <>
-      <StepTitle title={draft.name}>
-        {SPECIES[draft.speciesKey].name} {CLASSES[draft.classKey].name} · {BACKGROUNDS[draft.backgroundKey].name}
-      </StepTitle>
+      <div className="flex items-start gap-4">
+        <div className="w-20 shrink-0 overflow-hidden rounded-lg border border-gold-dim/50 shadow-lg"><CharacterSketch character={draft} className="block h-auto w-full" /></div>
+        <StepTitle title={draft.name}>
+          {SPECIES[draft.speciesKey].name} {CLASSES[draft.classKey].name} · {BACKGROUNDS[draft.backgroundKey].name}
+        </StepTitle>
+      </div>
       <div className="grid gap-3 sm:grid-cols-4">
         {[["Can Puanı", built.maxHp], ["Zırh Sınıfı", sheet.armorClass], ["İnisiyatif", formatModifier(sheet.initiative)], ["Hız", `${sheet.speed} ft`]].map(([l, v]) => (
           <div key={l as string} className="rounded-lg border border-line bg-night/40 p-3 text-center">

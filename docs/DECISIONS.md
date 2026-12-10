@@ -241,3 +241,14 @@ yönetimi `db push` yerine migration'larla yapılır (`prisma/migrations`), böy
 izlenebilir ve geri alınabilir. Derleme sırasında seed çalışır (upsert, idempotent). Sunucu bölgesi veritabanıyla aynı
 (Frankfurt). Masaüstü paketi SQLite'a bağlı kaldığı için `masaustu-v0.1.0` etiketinde dondurulmuştur. Commit
 yazarı olarak GitHub'ın gizli e-posta adresi kullanılır.
+
+### 39. Kodla çizilen eskizler (sahne ve karakter)
+Sahne ve karakter görselleri dış görsel dosyası ya da yapay zekâ üretimi değil, kodla çizilen SVG'dir
+(`src/lib/sketch.ts`, `src/components/sketch/`). Böylece telif sorunu olmaz, ek ağ isteği ve AI çağrısı yapılmaz,
+görseller birkaç KB tutar ve her çizim tohumlu rastgelelikle deterministiktir. Kurşun kalem görünümü SVG filtreleriyle
+(titreme, grafit dokusu), taramalar ve hafif suluboya lekeleriyle verilir. Sahne eskizi oyun kitabı sahnesine
+`illustration` anahtarıyla bağlanır ve anlatım olayının payload'ına yazılır; böylece geçmiş kayıt da aynı görseli
+gösterir ve katalog dışı anahtarlar (`isSceneSketch`) istemciye ulaşmaz. Eskiz yalnızca vurucu sahnelerde kullanılır.
+Karakter eskizi görünüş alanlarındaki Türkçe anahtar sözcüklerden (`src/lib/portrait.ts`) çıkarılır; tür ve sınıf
+varsayılanları tamamlar. Tohum karakter adından gelir, sihirbazdaki önizleme ile kaydedilen karakter aynı görünür.
+Veritabanında görsel saklanmaz; görünüş alanı değişince eskiz kendiliğinden güncellenir.

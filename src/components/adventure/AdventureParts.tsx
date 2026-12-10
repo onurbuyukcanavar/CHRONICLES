@@ -1,5 +1,6 @@
 "use client";
 // AI DM ve Hazır Macera ekranlarının ortak parçaları: anlatım kayıtları, olay kartları ve yan panel.
+import { SceneSketch } from "@/components/sketch/SceneSketch";
 import Link from "next/link";
 import { useMemo } from "react";
 import { CheckCircle2, Circle, Dices, Flame, Heart, ScrollText, Shield, Skull, Sparkles, Swords, Users } from "lucide-react";
@@ -22,6 +23,14 @@ export function Entry({ entry }: { entry: TranscriptEntry }) {
     );
   }
   if (entry.type === "event" && entry.event) return <li><EventCard event={entry.event} /></li>;
+  if (entry.illustration) {
+    return (
+      <li className="flow-root">
+        <SceneSketch name={entry.illustration} className="mb-3 sm:float-right sm:mb-2 sm:ml-5 sm:w-64" />
+        <Narration text={entry.text ?? ""} />
+      </li>
+    );
+  }
   return <li><Narration text={entry.text ?? ""} /></li>;
 }
 

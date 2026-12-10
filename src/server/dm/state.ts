@@ -1,4 +1,5 @@
 import "server-only";
+import { isSceneSketch, type SceneSketchKey } from "@/content/sketches";
 // İki görünüm: (1) DM'e her eylemden sonra giden tam durum (gizli bilgiler dahil),
 // (2) oyuncuya giden genel görünüm (canavar CP'si yerine sağlık kademesi, gizli hafıza ve DM verisi yok).
 import type { Prisma } from "@prisma/client";
@@ -106,6 +107,8 @@ export interface TranscriptEntry {
   id: string;
   type: "player" | "narration" | "event";
   text?: string;
+  /** Hazır macera sahnesinin eskizi (yalnızca bilinen anahtarlar) */
+  illustration?: SceneSketchKey;
   event?: PublicEvent;
   at: string;
 }
@@ -164,7 +167,10 @@ export async function buildTranscript(sessionId: string): Promise<TranscriptEntr
   for (const e of events) {
     const at = e.createdAt.toISOString();
     if (e.type === "engine") out.push({ id: e.id, type: "event", event: e.payload as unknown as PublicEvent, at });
-    else out.push({ id: e.id, type: e.type === "narration" ? "narration" : "player", text: (e.payload as { text?: string } | null)?.text ?? e.summary, at });
+    else {
+      const p = e.payload as { text?: string; illustration?: unknown } | null;
+      out.push({ id: e.id, type: e.type === "narration" ? "narration" : "player", text: p?.text ?? e.summary, ...(e.type === "narration" && isSceneSketch(p?.illustration) ? { illustration: p.illustration } : {}), at });
+    }
   }
   // Aynı anda oluşan kayıtlarda: oyuncu → olay → anlatım sırası korunur (kararlı sıralama).
   return out.sort((a, b) => a.at.localeCompare(b.at));

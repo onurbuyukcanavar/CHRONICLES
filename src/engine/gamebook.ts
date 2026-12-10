@@ -5,6 +5,7 @@ import { ABILITIES, CONDITIONS, SKILL_KEYS, type Ability, type Skill } from "@/c
 import { ARMOR, GEAR, WEAPONS } from "@/content/srd/equipment";
 import { MONSTERS, type MonsterDef } from "@/content/srd/monsters";
 import { WORLD_TEMPLATES } from "@/content/worlds";
+import type { SceneSketchKey } from "@/content/sketches";
 import { SOUND_PROFILES, TEMPERATURES, VISIBILITIES, WEATHERS, type Temperature, type Visibility, type Weather } from "./atmosphere";
 import { parseNotation } from "./dice";
 
@@ -112,6 +113,8 @@ export interface Scene {
   visibility?: Visibility;
   /** Hazır ses profili anahtarı (yoksa atmosferden türetilir) */
   sound?: string;
+  /** Vurucu sahnelerde anlatımın yanında gösterilen kurşun kalem eskizi */
+  illustration?: SceneSketchKey;
   text: string;
   /** Sahneye her ilk girişte uygulanır. */
   onEnter?: Effect[];

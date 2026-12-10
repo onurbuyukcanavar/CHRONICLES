@@ -77,8 +77,8 @@ export class Runner {
   async event(ev: PublicEvent) {
     await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "engine", summary: ev.title, payload: ev as unknown as Prisma.InputJsonValue, visibility: "player" } });
   }
-  async narrate(text: string, title?: string) {
-    await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "narration", summary: title ?? text.slice(0, 80), payload: { text, ...(title ? { title } : {}) }, visibility: "player" } });
+  async narrate(text: string, title?: string, illustration?: string) {
+    await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "narration", summary: title ?? text.slice(0, 80), payload: { text, ...(title ? { title } : {}), ...(illustration ? { illustration } : {}) }, visibility: "player" } });
   }
   async playerAction(text: string) {
     await db.storyEvent.create({ data: { gameSessionId: this.ctx.sessionId, type: "player-action", summary: text.slice(0, 80), payload: { text }, visibility: "player" } });
@@ -188,7 +188,7 @@ export class Runner {
       where: { id: this.ctx.sessionId },
       data: { currentSceneId: id, inGameTime: scene.timeOfDay, scene: sceneJson(this.mod, scene) },
     });
-    await this.narrate(scene.text, scene.title);
+    await this.narrate(scene.text, scene.title, scene.illustration);
     if (scene.place) await this.reveal(scene.place, "known");
     if (first) {
       this.state.visited.push(id);

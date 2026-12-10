@@ -18,6 +18,7 @@ import { ITEM_CATEGORY_LABELS, MASTERY_PROPERTIES, WEAPON_PROPERTIES } from "@/c
 import { formatModifier } from "@/engine/dice";
 import { levelForXp } from "@/engine/rules";
 import { Badge, Button, Field, Input, Meter, Panel, PanelTitle, Select, Textarea } from "@/components/ui";
+import { CharacterSketch } from "@/components/sketch/CharacterSketch";
 
 type Props = {
   character: FullCharacter;
@@ -94,9 +95,9 @@ export function CharacterSheet({ character: c, sheet, classSpells, catalog, roll
       {/* ─── Başlık ─── */}
       <header className="panel panel-ornate mb-6 p-5 sm:p-6 animate-rise">
         <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-center">
-          <span className="font-display grid h-20 w-20 shrink-0 place-items-center rounded-xl border border-gold-dim/60 bg-gradient-to-br from-bordo/80 to-night text-4xl text-gold-bright shadow-[0_0_30px_-10px_rgba(201,164,92,0.6)]">
-            {c.name.slice(0, 1).toLocaleUpperCase("tr")}
-          </span>
+          <div className="w-24 shrink-0 overflow-hidden rounded-xl border border-gold-dim/60 shadow-[0_0_30px_-10px_rgba(201,164,92,0.6)] print:border-black">
+            <CharacterSketch character={{ ...c, classKey: primary?.classKey }} className="block h-auto w-full" />
+          </div>
           <div className="min-w-[14rem] flex-1">
             <h1 className="font-display text-gilded break-words text-3xl font-semibold">{c.name}</h1>
             <p className="text-text-muted">
