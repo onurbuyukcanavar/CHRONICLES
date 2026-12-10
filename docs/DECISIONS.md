@@ -216,3 +216,10 @@ Grafikte sürükleyerek bağlamak ayrı bir uç noktadır (`POST …/connect`): 
 ekler, var olan seçimlere dokunmaz. Böylece istemcinin bütün seçim listesini yeniden göndermesi gerekmez ve süren
 oyunlardaki "bir kez" kayıtları bozulmaz. Son sahnesinden çıkış, kendine bağlantı, aynı iki sahne arasında ikinci
 bağlantı ve 12 seçenek sınırı sunucuda reddedilir. Aynı sınır Atölye'nin dallanma kabulünde de önceden denetlenir.
+
+### 36. Yerel modelde düşünme varsayılan olarak kapalı; yalnızca düşünen modeller tanınır
+Gerçek donanımda (4 GB ekran kartı) `qwen3:4b` yanıt başına 1.000+ görünmeyen düşünme tokeni üretip ~1,8 token/sn
+hızla dakikalarca sessiz kaldı. Açılıp kapatılabilen modellerde `think: false` gönderilir (`OLLAMA_THINK=1` açar).
+Yalnızca düşünen ince ayarlarda (ad ya da `/api/show` model bilgisinde "Thinking") düşünme kapatılmaz: kapatılınca
+akıl yürütme düz metne, yani oyuncuya giden anlatıma karışıyor. Bu modeller Ayarlar'da "yavaş" diye işaretlenir ve
+düşünmeyen sürüm önerilir. Model yetenekleri model başına bir kez sorulur (`showOllamaModel`).

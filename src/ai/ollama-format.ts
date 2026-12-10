@@ -100,3 +100,31 @@ export function createOllamaAccumulator(newId: () => string) {
     },
   };
 }
+
+/** /api/show yanıtının kullanılan kısmı */
+export interface OllamaShow {
+  capabilities?: string[];
+  model_info?: Record<string, unknown>;
+}
+
+/**
+ * Yalnızca düşünen ince ayarlar (ör. Qwen3 "Thinking-2507"): düşünme kapatılamaz; kapatılmaya çalışılırsa akıl yürütme
+ * düz metne (oyuncuya giden anlatıma) karışır.
+ */
+export function isThinkingOnly(model: string, show: OllamaShow | null): boolean {
+  const info = show?.model_info ?? {};
+  const names = [model, info["general.finetune"], info["general.name"], info["general.basename"]].filter((x): x is string => typeof x === "string");
+  return names.some((n) => /thinking/i.test(n));
+}
+
+/**
+ * İstekte gönderilecek `think` değeri.
+ * - Düşünme yeteneği yoksa alan gönderilmez.
+ * - Yalnızca düşünen modellerde true: akıl yürütme ayrı alanda kalır ve oyuncuya gösterilmez.
+ * - Açılıp kapatılabilen modellerde varsayılan false (yerel donanımda yanıtı dakikalarca geciktirir); OLLAMA_THINK=1 açar.
+ */
+export function thinkSetting(model: string, show: OllamaShow | null, forceThink: boolean): boolean | undefined {
+  if (!show?.capabilities?.includes("thinking")) return undefined;
+  if (forceThink || isThinkingOnly(model, show)) return true;
+  return false;
+}

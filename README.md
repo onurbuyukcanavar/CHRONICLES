@@ -37,7 +37,10 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
     (AES-256-GCM ile şifrelenip sunucuda saklanır, tarayıcıya asla geri gönderilmez). Varsayılan model
     `claude-opus-5-5`; Sonnet 5.5 / Haiku 5.5 seçilebilir. Ret durumunda sunucu tarafı yedek model açıktır.
   - **Yerel model (Ollama, ücretsiz, anahtarsız):** [Ollama](https://ollama.com/download)'yı kur, araç çağırmayı
-    destekleyen bir model indir (ör. `ollama pull qwen3:8b`), Ayarlar'dan "Yerel model (Ollama)" ve modeli seç.
+    destekleyen bir model indir (ör. `ollama pull qwen3:4b-instruct`; güçlü ekran kartında `qwen3:8b`), Ayarlar'dan
+    "Yerel model (Ollama)" ve modeli seç. Yalnızca düşünen sürümler (ör. `qwen3:4b`, `*-thinking`) her yanıttan önce
+    uzun uzun düşünür ve sıradan donanımda çok yavaştır; Ayarlar bunları işaretler. Açılıp kapatılabilen düşünme
+    varsayılan olarak kapalıdır (`OLLAMA_THINK=1` açar).
     Sunucu varsayılan olarak `http://127.0.0.1:11434` adresine bağlanır; farklıysa `.env` içinde
     `OLLAMA_BASE_URL` (ve isteğe bağlı `OLLAMA_NUM_CTX`) ayarla. Küçük modeller Claude kadar tutarlı
     anlatamayabilir; zarları ve mekanikleri her durumda oyun motoru çözer.

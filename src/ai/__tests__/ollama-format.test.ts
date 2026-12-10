@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DM_TOOLS } from "../dm-tools";
-import { createOllamaAccumulator, toOllamaMessages, toOllamaTools } from "../ollama-format";
+import { createOllamaAccumulator, isThinkingOnly, thinkSetting, toOllamaMessages, toOllamaTools } from "../ollama-format";
 import type { StoredMessage } from "../loop";
 
 describe("toOllamaMessages", () => {
@@ -75,5 +75,31 @@ describe("createOllamaAccumulator", () => {
     acc.push({ message: { content: "yarım" }, done: true, done_reason: "length" });
     expect(acc.finish().stopReason).toBe("max_tokens");
     expect(() => createOllamaAccumulator(() => "id").push({ error: "model yok" })).toThrow("model yok");
+  });
+});
+
+describe("düşünme ayarı (think)", () => {
+  const hybrid = { capabilities: ["completion", "tools", "thinking"], model_info: { "general.basename": "Qwen3" } };
+  const thinkingOnly = { capabilities: ["completion", "tools", "thinking"], model_info: { "general.finetune": "Thinking" } };
+  const plain = { capabilities: ["completion", "tools"], model_info: {} };
+
+  it("yalnızca düşünen ince ayarı adından ya da model bilgisinden tanır", () => {
+    expect(isThinkingOnly("qwen3:4b", thinkingOnly)).toBe(true);
+    expect(isThinkingOnly("qwen3:4b-thinking", null)).toBe(true);
+    expect(isThinkingOnly("qwen3:4b-instruct", hybrid)).toBe(false);
+  });
+
+  it("açılıp kapatılabilen modelde varsayılan olarak kapatır, OLLAMA_THINK ile açar", () => {
+    expect(thinkSetting("qwen3:8b", hybrid, false)).toBe(false);
+    expect(thinkSetting("qwen3:8b", hybrid, true)).toBe(true);
+  });
+
+  it("yalnızca düşünen modelde açık bırakır: akıl yürütme oyuncuya giden metne karışmaz", () => {
+    expect(thinkSetting("qwen3:4b", thinkingOnly, false)).toBe(true);
+  });
+
+  it("düşünme yeteneği yoksa ya da bilinmiyorsa alanı göndermez", () => {
+    expect(thinkSetting("llama3.1", plain, false)).toBeUndefined();
+    expect(thinkSetting("x", null, true)).toBeUndefined();
   });
 });

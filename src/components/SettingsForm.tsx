@@ -11,7 +11,7 @@ type Initial = {
 };
 
 type ProviderOption = { id: string; label: string; models: { id: string; label: string }[]; supported: boolean; local: boolean };
-type LocalModels = { state: "loading" } | { state: "ready"; reachable: boolean; models: { id: string; label: string }[] };
+type LocalModels = { state: "loading" } | { state: "ready"; reachable: boolean; models: { id: string; label: string; slow?: boolean; tools?: boolean }[] };
 
 export function SettingsForm({ initial, providers, keyStatus }: { initial: Initial; providers: ProviderOption[]; keyStatus: string | null }) {
   const router = useRouter();
@@ -26,7 +26,7 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
   const loadLocal = useCallback(async () => {
     setLocal({ state: "loading" });
     const res = await fetch("/api/ai/ollama/models").catch(() => null);
-    const data = res?.ok ? ((await res.json()) as { reachable: boolean; models: { id: string; label: string }[] }) : { reachable: false, models: [] };
+    const data = res?.ok ? ((await res.json()) as { reachable: boolean; models: { id: string; label: string; slow?: boolean; tools?: boolean }[] }) : { reachable: false, models: [] };
     setLocal({ state: "ready", ...data });
   }, []);
 
@@ -87,14 +87,14 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
                   <p>Ollama'ya ulaşılamadı. Yerel modeli kullanmak için:</p>
                   <ol className="mt-2 list-decimal space-y-1 pl-5">
                     <li><a href="https://ollama.com/download" target="_blank" rel="noreferrer" className="text-gold hover:text-gold-bright">ollama.com</a> adresinden Ollama'yı kur ve çalıştır.</li>
-                    <li>Araç çağırmayı destekleyen bir model indir, ör. <code className="rounded bg-night px-1">ollama pull qwen3:8b</code></li>
+                    <li>Araç çağırmayı destekleyen bir model indir, ör. <code className="rounded bg-night px-1">ollama pull qwen3:4b-instruct</code></li>
                     <li>Bu sayfada “Yeniden dene”ye bas.</li>
                   </ol>
                   <Button variant="ghost" className="mt-2" onClick={() => void loadLocal()}><RefreshCw size={14} /> Yeniden dene</Button>
                 </div>
               ) : local.models.length === 0 ? (
                 <div className="rounded-md border border-ember/40 bg-ember/10 p-3 text-sm text-parchment-dim">
-                  Ollama çalışıyor ama yüklü model yok. Örneğin <code className="rounded bg-night px-1">ollama pull qwen3:8b</code> komutuyla bir model indir.
+                  Ollama çalışıyor ama yüklü model yok. Örneğin <code className="rounded bg-night px-1">ollama pull qwen3:4b-instruct</code> komutuyla bir model indir.
                   <Button variant="ghost" className="mt-2" onClick={() => void loadLocal()}><RefreshCw size={14} /> Yeniden dene</Button>
                 </div>
               ) : (
@@ -109,6 +109,18 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
               </Select>
             </Field>
           )}
+          {provider?.local && local?.state === "ready" && (() => {
+            const sel = local.models.find((m) => m.id === (s.aiModel ?? local.models[0]?.id));
+            if (!sel || (!sel.slow && sel.tools !== false)) return null;
+            return (
+              <p className="rounded-md border border-ember/40 bg-ember/10 p-3 text-sm text-parchment-dim">
+                {sel.tools === false
+                  ? "Bu model araç çağırmayı desteklemiyor; AI DM zar ve mekanikleri isteyemez. Araç destekli bir model seç."
+                  : "Bu model her yanıttan önce uzun uzun düşünür; sıradan bir bilgisayarda bir yanıt dakikalar sürebilir. Daha hızlı bir deneyim için düşünmeyen sürümü indir:"}{" "}
+                {sel.tools !== false && <code className="rounded bg-night px-1">ollama pull qwen3:4b-instruct</code>}
+              </p>
+            );
+          })()}
           {provider && !provider.local && (
             <>
               <Field label="API anahtarı" hint={keyStatus ? `Şu an: ${keyStatus}` : "Anahtar girilmezse sunucudaki ortam değişkeni kullanılır (varsa)."}>
