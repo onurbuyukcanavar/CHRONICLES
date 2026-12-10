@@ -26,7 +26,17 @@ npm run dev                   # http://localhost:3000
 | `npm run db:reset` | Veritabanını sıfırla ve yeniden tohumla |
 | `npm run db:studio` | Prisma Studio |
 
+## Canlı site ve bulut düzeni
+
+- Canlı site: https://chronicles-ochre.vercel.app (Vercel, Frankfurt `fra1`)
+- Veritabanı: Neon Postgres (Vercel Storage), bağlantılar `DATABASE_URL` / `DATABASE_URL_UNPOOLED`
+- `main`'e her gönderim otomatik yayınlanır: `prisma migrate deploy` → SRD seed (idempotent) → `next build`
+- Şema değişikliği: `npx prisma migrate dev --name <ad>` ile yeni migration oluştur ve commit'le; yayın uygular.
+- Gizli anahtarlar yalnızca Vercel ortam değişkenlerindedir (`APP_SECRET` sensitive); depoya girmez.
+
 ## Masaüstü sürümü (Windows)
+
+> Masaüstü paketi SQLite sürümüne bağlıdır ve `masaustu-v0.1.0` etiketinde sabittir.
 
 `npm run package:win` → `release/CHRONICLES-Kurulum.zip`. Zip'i aç, **Kur.cmd**'ye çift tıkla: oyun
 `%LOCALAPPDATA%\Programs\CHRONICLES` klasörüne kurulur (yönetici izni gerekmez), masaüstüne ve Başlat menüsüne

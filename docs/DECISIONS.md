@@ -233,3 +233,11 @@ kayıtlar ayrıdır: program `%LOCALAPPDATA%\Programs\CHRONICLES`, veritabanı v
 `%LOCALAPPDATA%\CHRONICLES\data`. İlk açılışta SRD içeriği yüklü şablon veritabanı kopyalanır. Standalone çıktıdaki
 Windows bağlantı klasörleri (junction, mutlak yol) paketlenirken gerçek kopyaya çevrilir. Bilinen sınır: gelecekte
 veritabanı şeması değişirse var olan kayıtları taşıyacak bir geçiş adımı pakete eklenmelidir.
+
+### 38. Buluta geçiş: Vercel + Neon Postgres
+Proje yerel bilgisayardan GitHub (herkese açık depo) + Vercel'e taşındı. SQLite sunucusuz ortamda kalıcı olmadığı için
+Postgres'e geçildi; Supabase ücretsiz proje sınırı dolu olduğundan Vercel Storage üzerinden Neon seçildi. Şema
+yönetimi `db push` yerine migration'larla yapılır (`prisma/migrations`), böylece canlı veride değişiklikler
+izlenebilir ve geri alınabilir. Derleme sırasında seed çalışır (upsert, idempotent). Sunucu bölgesi veritabanıyla aynı
+(Frankfurt). Masaüstü paketi SQLite'a bağlı kaldığı için `masaustu-v0.1.0` etiketinde dondurulmuştur. Commit
+yazarı olarak GitHub'ın gizli e-posta adresi kullanılır.
