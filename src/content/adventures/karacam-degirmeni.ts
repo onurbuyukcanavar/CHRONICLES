@@ -137,6 +137,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "orman-yolu",
+      checkpoint: true,
       title: "Karaçam Ormanı",
       location: "Değirmene giden orman yolu",
       place: "karacam-ormani", weather: "fog", temperature: "cold", visibility: "limited", sound: "forest-night",
@@ -319,6 +320,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "degirmen-onu",
+      checkpoint: true,
       illustration: "karacam-degirmen",
       title: "Değirmenin Kapısı",
       location: "Karaçam Değirmeni, ön avlu",
@@ -466,6 +468,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "mahzen-kapisi",
+      checkpoint: true,
       illustration: "karacam-mahzen",
       title: "Mezar Basamakları",
       location: "Değirmenin altındaki dar merdiven",

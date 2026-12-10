@@ -52,7 +52,7 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
   const [f, setF] = useState({
     name: scene.name, description: scene.description, locationId: scene.locationId ?? "", isStart: scene.isStart,
     mood: scene.mood ?? "calm", lightLevel: scene.lightLevel ?? "dim", timeOfDay: scene.timeOfDay ?? "noon", weather: scene.weather ?? "", temperature: scene.temperature ?? "",
-    visibility: scene.visibility ?? "", environmentType: scene.environmentType ?? "", soundKey: scene.soundKey ?? "", sketchKey: scene.sketchKey ?? "",
+    visibility: scene.visibility ?? "", environmentType: scene.environmentType ?? "", soundKey: scene.soundKey ?? "", sketchKey: scene.sketchKey ?? "", isCheckpoint: scene.isCheckpoint,
     possibleEvents: scene.possibleEvents ?? "", successConditions: scene.successConditions ?? "", failureConditions: scene.failureConditions ?? "",
     dmNotes: scene.dmNotes ?? "", hiddenInfo: scene.hiddenInfo ?? "", endingKind: scene.endingKind ?? "", endingTitle: scene.endingTitle ?? "",
   });
@@ -77,7 +77,7 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
       await api(`${base}/scenes/${scene.id}`, "PATCH", {
         name: f.name, description: f.description, locationId: f.locationId || null, isStart: f.isStart || undefined,
         mood: f.mood, lightLevel: f.lightLevel, timeOfDay: f.timeOfDay, weather: f.weather || null, temperature: f.temperature || null, visibility: f.visibility || null,
-        environmentType: f.environmentType || null, soundKey: f.soundKey || null, sketchKey: f.sketchKey || null,
+        environmentType: f.environmentType || null, soundKey: f.soundKey || null, sketchKey: f.sketchKey || null, isCheckpoint: f.isCheckpoint,
         possibleEvents: n(f.possibleEvents), successConditions: n(f.successConditions), failureConditions: n(f.failureConditions), dmNotes: n(f.dmNotes), hiddenInfo: n(f.hiddenInfo),
         endingKind: f.endingKind || null, endingTitle: f.endingKind ? n(f.endingTitle) : null,
         npcIds,
@@ -137,6 +137,9 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
         <Field label="Açıklama (oyuncuya okunan metin)" className="md:col-span-2"><Textarea rows={5} maxLength={6000} value={f.description} onChange={(e) => set("description", e.target.value)} /></Field>
         <label className="flex items-center gap-2 text-sm text-text-muted">
           <input type="checkbox" checked={f.isStart} onChange={(e) => set("isStart", e.target.checked)} /> Başlangıç sahnesi
+        </label>
+        <label className="flex items-center gap-2 text-sm text-text-muted" title="Oyuncu bu sahneye ilk girdiğinde ilerlemesi otomatik kaydedilir; yenilgide buradan devam edebilir.">
+          <input type="checkbox" checked={f.isCheckpoint} disabled={ending} onChange={(e) => set("isCheckpoint", e.target.checked)} /> Kayıt noktası
         </label>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="text-text-muted">Bitiş sahnesi:</span>

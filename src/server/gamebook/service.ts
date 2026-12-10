@@ -28,6 +28,8 @@ import { sessionLocks } from "@/server/locks";
 import { codexEvents, revealCodex } from "@/server/codex/discovery";
 import { monsterLookup } from "@/server/codex/monsters";
 import { parseCodexRef } from "@/engine/codex";
+import { createCheckpoint, listCheckpoints, restoreCheckpoint, saveCheckpoint } from "@/server/gamebook/checkpoints";
+import { saveBlocker } from "@/engine/checkpoint";
 import { changeAttitude, completeObjective, sessionQuestStatuses, setQuestStatus, QUEST_STATUS_LABELS } from "@/server/studio/progress";
 
 const running = sessionLocks;
@@ -73,6 +75,8 @@ function sceneJson(mod: AdventureModule, scene: Scene) {
 
 export class Runner {
   private hops = 0;
+  /** Bu eylemde girilen kayıt noktası sahnesinin adı; eylem bitince kayıt alınır. */
+  pendingCheckpoint: string | null = null;
   constructor(public ctx: DmContext, public mod: AdventureModule, public state: GamebookState, public sceneId: string, public quests: Record<string, QuestStatus> = {}) {}
 
   async event(ev: PublicEvent) {
@@ -193,6 +197,7 @@ export class Runner {
     if (scene.place) await this.reveal(scene.place, "known");
     if (first) {
       this.state.visited.push(id);
+      if (scene.checkpoint && !scene.ending) this.pendingCheckpoint = scene.title;
       await this.applyEffects(scene.onEnter);
     }
     if (await this.runTriggers(scene)) return;
@@ -395,6 +400,7 @@ export async function createGamebook(userId: string, input: { characterId: strin
   const r = new Runner({ userId, sessionId: session.id, characterId: character.id }, mod, state, mod.start);
   await r.enterScene(mod.start);
   await saveState(session.id, r);
+  await createCheckpoint(session.id, "auto", `Başlangıç: ${sceneById(mod, mod.start)?.title ?? mod.title}`, r.state).catch(() => null);
   await db.auditLog.create({ data: { userId, action: "gamebook.create", entityType: "GameSession", entityId: session.id, data: { characterId: character.id, module: mod.key } } });
   return session;
 }
@@ -461,9 +467,29 @@ export async function gamebookAct(userId: string, sessionId: string, action: Gam
       }
     }
     await saveState(sessionId, r);
+    if (r.pendingCheckpoint && !r.state.ending) {
+      // Savaş başladıysa ya da kahraman bilinçsizse kayıt alınmaz (createCheckpoint engeller); akış bundan etkilenmez.
+      const cp = await createCheckpoint(sessionId, "auto", r.pendingCheckpoint, r.state).catch(() => null);
+      if (cp) await r.event({ kind: "info", title: `Kayıt noktası: ${cp.label}`, detail: "İlerlemen kaydedildi. Yenilirsen buradan devam edebilirsin.", tone: "good" });
+    }
   } finally {
     running.delete(sessionId);
   }
+}
+
+export type CheckpointAction = { type: "save" } | { type: "restore"; checkpointId: string };
+
+/** Elle kayıt ya da kayda dönüş. */
+export async function gamebookCheckpoint(userId: string, sessionId: string, action: CheckpointAction) {
+  const session = await db.gameSession.findFirst({ where: { id: sessionId, ownerId: userId } });
+  if (!session) throw notFound("Macera");
+  if (session.mode !== "gamebook") throw new ApiError(409, "Bu bir hazır macera değil.");
+  const state = session.flags as unknown as GamebookState | null;
+  const loaded = state ? await loadModule(state.moduleKey, userId) : null;
+  if (!state || !loaded) throw new ApiError(409, "Macera verisi bozuk.");
+  const mod = loaded.mod;
+  if (action.type === "save") return saveCheckpoint(userId, sessionId, mod, state);
+  return restoreCheckpoint(userId, sessionId, action.checkpointId, mod, (id) => sceneJson(mod, sceneById(mod, id)!) as unknown as Prisma.InputJsonValue);
 }
 
 async function drinkPotion(r: Runner, inCombat: boolean) {
@@ -521,6 +547,8 @@ export async function gamebookView(userId: string, sessionId: string) {
     };
   }
   const potions = c.inventory.filter((i) => i.item?.key === "potion-of-healing").reduce((n, i) => n + i.quantity, 0);
+  const checkpoints = await listCheckpoints(sessionId, characterId, state.ending ?? null);
+  const saveBlocked = saveBlocker({ status: session.status, ending: state.ending?.kind ?? null, inCombat: !!combat, currentHp: c.currentHp, dead: c.deathSaveFailures >= 3 });
 
   return {
     ...base,
@@ -530,6 +558,9 @@ export async function gamebookView(userId: string, sessionId: string) {
       choices,
       combatActions,
       potions,
+      checkpoints,
+      /** Elle kaydı engelleyen durum (null: kaydedilebilir) */
+      saveBlocked,
       ending: state.ending ?? null,
       /** Son ekranındaki büyük eskiz: bitiş sahnesinin eskizi, yoksa sonun türüne göre genel çizim */
       endingSketch: state.ending ? (scene.ending && isSceneSketch(scene.illustration) ? scene.illustration : ENDING_SKETCH[state.ending.kind]) : null,

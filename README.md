@@ -79,6 +79,16 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 - **Phase 4 — DM Stüdyosu:** tamamlandı (Kampanya Oluşturucu, sahne grafiği ve Sahne Düzenleyici, koşullu geçişler ve olaylar, NPC/Görev yöneticileri, Karşılaşma Oluşturucu, Canlı DM Kontrolü)
 - **Phase 5 — Macera Atölyesi & Ansiklopedi:** tamamlandı (AI önerileri önizle/düzenle/kabul et, dallanan A/B/C/D kararlar, doğrulama raporu, kendi canavarların, kodeks keşif düzeyleri, Dünya Ansiklopedisi, büyü ve eşya filtreleri)
 
+## Kayıt noktaları (hazır maceralar)
+
+- Macera başlarken ve önemli sahnelere ilk girişte ilerleme **otomatik kaydedilir** (Karaçam Değirmeni'nde orman yolu,
+  değirmen önü ve mezar kapısı). DM Stüdyosu'nda sahne düzenleyicisindeki "Kayıt noktası" kutusuyla işaretlenir.
+- Oyun ekranındaki **Kayıtlar** panelinden istediğin an elle kayıt alabilirsin (savaşta ve bilinçsizken alınamaz).
+  Her türden en yeni üç kayıt saklanır.
+- **Yenilgide** son ekranında "Son kayıttan devam et" düğmesi çıkar; karakter, eşyalar, altın, XP, büyü yuvaları,
+  görevler ve NPC tutumları kayıttaki hâline döner. Haritada/kodekste öğrendiklerin ve günlüğün korunur.
+- Zaferle biten maceradan ve karakter kayıttan sonra başka bir maceraya çıktıysa kayda dönülmez.
+
 ## Eskizler
 
 - **Sahne eskizleri:** Karaçam Değirmeni'nin vurucu sahnelerinde (köy, kurt saldırısı, değirmen, kript, şafak) metnin

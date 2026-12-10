@@ -115,6 +115,8 @@ export interface Scene {
   sound?: string;
   /** Vurucu sahnelerde anlatımın yanında gösterilen kurşun kalem eskizi */
   illustration?: SceneSketchKey;
+  /** Oyuncu bu sahneye ilk girdiğinde otomatik kayıt noktası alınır (yenilgide buradan devam edilir). */
+  checkpoint?: boolean;
   text: string;
   /** Sahneye her ilk girişte uygulanır. */
   onEnter?: Effect[];

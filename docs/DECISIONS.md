@@ -262,3 +262,15 @@ duyduğu canavarın eskizi soluk gösterilir ve hiçbir yeni bilgi açılmaz. DM
 değeri yok sayar; serbest URL ya da dosya kabul edilmez. Karakter kartı tek bir SVG'dir; PNG dönüşümü tarayıcıda
 canvas ile yapılır, sunucuya görüntü gönderilmez. Yeni sahne efektleri (sayfa çevirme, eskizin çizilmesi) yalnızca o
 oturumda gelen kayıtlara uygulanır, azaltılmış hareket tercihinde ve yazdırmada kapanır.
+
+### 41. Hazır macerada kayıt noktaları
+Oyun kitabı modunda ilerleme `GameCheckpoint` tablosuna kopyalanır (migration `2_checkpoints`). Karakterin değerleri
+sütunlarda; eşyalar, büyü yuvaları, durumlar, görev ilerlemesi ve NPC tutumları ayrı alt tablolarda tutulur, yalnızca
+motorun küçük durumu (bayraklar, ziyaret edilen sahneler, kullanılan seçimler) JSON'dur. Otomatik kayıt maceranın
+başında ve `checkpoint` işaretli sahneye ilk girişte, eylem tamamlandıktan sonra alınır; savaşta, 0 CP'de ve macera
+bitmişken kayıt alınmaz. Geri yükleme tek transaction'dır, süren savaşı bitirir, audit kaydı ve oyuncuya görünür bir
+olay yazar. Seviye düşürülmez: kayıttan sonra seviye atlandıysa XP yeni seviyenin alt sınırına çekilir (sınıf
+özelliklerini geri almak karakter sayfasındaki seviye atlamayı bozardı). Keşifler ve günlük geri alınmaz: oyuncunun
+öğrendiği bilgi silinmez. Karakter kayıttan sonra başka bir maceraya çıktıysa ya da macera zaferle bittiyse kayda
+dönülmez; aksi hâlde başka maceradaki kazanımlar silinir ya da ödüller tekrar toplanabilirdi. Oturum başına her
+türden en fazla üç kayıt tutulur.

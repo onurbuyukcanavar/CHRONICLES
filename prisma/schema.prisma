@@ -24,26 +24,26 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  sessions      Session[]
-  settings      UserSettings?
-  credentials   AiCredential[]
-  characters    Character[]
-  worlds        World[]
-  campaigns     Campaign[]
-  gameSessions  GameSession[]
-  participants  GameSessionParticipant[]
-  diceRolls     DiceRoll[]
-  assets        Asset[]
-  audioProfiles AudioProfile[]
-  items         Item[]
-  spells        Spell[]
-  monsters      Monster[]
-  npcs          Npc[]
-  encyclopedia  EncyclopediaEntry[]
-  favorites     Favorite[]
+  sessions       Session[]
+  settings       UserSettings?
+  credentials    AiCredential[]
+  characters     Character[]
+  worlds         World[]
+  campaigns      Campaign[]
+  gameSessions   GameSession[]
+  participants   GameSessionParticipant[]
+  diceRolls      DiceRoll[]
+  assets         Asset[]
+  audioProfiles  AudioProfile[]
+  items          Item[]
+  spells         Spell[]
+  monsters       Monster[]
+  npcs           Npc[]
+  encyclopedia   EncyclopediaEntry[]
+  favorites      Favorite[]
   workshopDrafts WorkshopDraft[]
-  contentPacks  ContentPack[]
-  auditLogs     AuditLog[]
+  contentPacks   ContentPack[]
+  auditLogs      AuditLog[]
 }
 
 model Session {
@@ -58,19 +58,19 @@ model Session {
 }
 
 model UserSettings {
-  id             String   @id @default(cuid())
-  userId         String   @unique
-  aiProvider     String   @default("none") // none | anthropic | ollama | openai
-  aiModel        String?
-  narrationStyle String   @default("balanced") // concise | balanced | rich
-  showEnglishTerms Boolean @default(true)
-  reduceMotion   Boolean  @default(false)
-  masterVolume   Int      @default(70)
-  musicVolume    Int      @default(50)
-  ambientVolume  Int      @default(60)
-  effectsVolume  Int      @default(70)
-  updatedAt      DateTime @updatedAt
-  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  aiProvider       String   @default("none") // none | anthropic | ollama | openai
+  aiModel          String?
+  narrationStyle   String   @default("balanced") // concise | balanced | rich
+  showEnglishTerms Boolean  @default(true)
+  reduceMotion     Boolean  @default(false)
+  masterVolume     Int      @default(70)
+  musicVolume      Int      @default(50)
+  ambientVolume    Int      @default(60)
+  effectsVolume    Int      @default(70)
+  updatedAt        DateTime @updatedAt
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 // Kullanıcının kendi AI anahtarı — sunucu tarafında AES-GCM ile şifrelenir, istemciye asla gönderilmez.
@@ -105,15 +105,15 @@ model AuditLog {
 // ─────────────────────────── İÇERİK PAKETLERİ ───────────────────────────
 
 model ContentPack {
-  id          String   @id @default(cuid())
-  key         String   @unique // srd-5.2, homebrew-xyz
+  id          String    @id @default(cuid())
+  key         String    @unique // srd-5.2, homebrew-xyz
   name        String
   version     String
   license     String
   attribution String
   ownerId     String?
-  createdAt   DateTime @default(now())
-  owner       User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+  owner       User?     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   items       Item[]
   spells      Spell[]
   monsters    Monster[]
@@ -122,61 +122,61 @@ model ContentPack {
 // ─────────────────────────── KARAKTER ───────────────────────────
 
 model Character {
-  id                    String   @id @default(cuid())
-  ownerId               String
-  name                  String
-  portraitAssetId       String?
-  pronouns              String?
-  age                   String?
-  height                String?
-  appearance            String?
-  hair                  String?
-  eyes                  String?
-  skin                  String?
-  distinguishingMarks   String?
-  description           String?
-  alignment             String?
+  id                  String  @id @default(cuid())
+  ownerId             String
+  name                String
+  portraitAssetId     String?
+  pronouns            String?
+  age                 String?
+  height              String?
+  appearance          String?
+  hair                String?
+  eyes                String?
+  skin                String?
+  distinguishingMarks String?
+  description         String?
+  alignment           String?
 
-  speciesKey            String
-  speciesOption         String? // soy/ata seçimi (örn. elf: high-elf, dragonborn: red)
-  size                  String   @default("Medium")
-  backgroundKey         String
-  originFeatKey         String?
+  speciesKey    String
+  speciesOption String? // soy/ata seçimi (örn. elf: high-elf, dragonborn: red)
+  size          String  @default("Medium")
+  backgroundKey String
+  originFeatKey String?
 
-  level                 Int      @default(1)
-  xp                    Int      @default(0)
-  abilityMethod         String   @default("standard") // standard | pointbuy | roll
+  level         Int    @default(1)
+  xp            Int    @default(0)
+  abilityMethod String @default("standard") // standard | pointbuy | roll
 
-  maxHp                 Int
-  currentHp             Int
-  tempHp                Int      @default(0)
-  hitDiceSpent          Int      @default(0)
-  deathSaveSuccesses    Int      @default(0)
-  deathSaveFailures     Int      @default(0)
-  heroicInspiration     Boolean  @default(false)
-  exhaustion            Int      @default(0)
+  maxHp              Int
+  currentHp          Int
+  tempHp             Int     @default(0)
+  hitDiceSpent       Int     @default(0)
+  deathSaveSuccesses Int     @default(0)
+  deathSaveFailures  Int     @default(0)
+  heroicInspiration  Boolean @default(false)
+  exhaustion         Int     @default(0)
 
-  cp                    Int      @default(0)
-  sp                    Int      @default(0)
-  ep                    Int      @default(0)
-  gp                    Int      @default(0)
-  pp                    Int      @default(0)
+  cp Int @default(0)
+  sp Int @default(0)
+  ep Int @default(0)
+  gp Int @default(0)
+  pp Int @default(0)
 
-  personalityTraits     String?
-  ideals                String?
-  bonds                 String?
-  flaws                 String?
-  motivations           String?
-  fears                 String?
-  family                String?
-  relationships         String?
-  goals                 String?
-  backstory             String?
+  personalityTraits String?
+  ideals            String?
+  bonds             String?
+  flaws             String?
+  motivations       String?
+  fears             String?
+  family            String?
+  relationships     String?
+  goals             String?
+  backstory         String?
 
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  owner         User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner         User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   abilities     CharacterAbility[]
   classes       CharacterClass[]
   features      CharacterFeature[]
@@ -304,38 +304,38 @@ model CharacterCondition {
 // ─────────────────────────── KATALOG (SRD + HOMEBREW) ───────────────────────────
 
 model Item {
-  id             String   @id @default(cuid())
-  key            String?  @unique
-  packId         String?
-  ownerId        String?
-  name           String
-  nameEn         String?
-  category       String // weapon | armor | shield | gear | tool | pack | focus | potion | magic | ammunition | trinket
-  subcategory    String?
-  rarity         String   @default("common")
-  costCp         Int      @default(0)
-  weightLb       Float    @default(0)
-  description    String?
-  requiresAttunement Boolean @default(false)
+  id                  String   @id @default(cuid())
+  key                 String?  @unique
+  packId              String?
+  ownerId             String?
+  name                String
+  nameEn              String?
+  category            String // weapon | armor | shield | gear | tool | pack | focus | potion | magic | ammunition | trinket
+  subcategory         String?
+  rarity              String   @default("common")
+  costCp              Int      @default(0)
+  weightLb            Float    @default(0)
+  description         String?
+  requiresAttunement  Boolean  @default(false)
   // Silah
-  damageDice     String?
-  damageType     String?
-  versatileDice  String?
-  weaponCategory String? // simple | martial
-  rangeType      String? // melee | ranged
-  rangeNormal    Int?
-  rangeLong      Int?
-  properties     Json? // ["finesse","light",...]
-  mastery        String?
+  damageDice          String?
+  damageType          String?
+  versatileDice       String?
+  weaponCategory      String? // simple | martial
+  rangeType           String? // melee | ranged
+  rangeNormal         Int?
+  rangeLong           Int?
+  properties          Json? // ["finesse","light",...]
+  mastery             String?
   // Zırh
-  armorCategory  String? // light | medium | heavy | shield
-  baseAc         Int?
-  dexCap         Int?
-  strengthReq    Int?
-  stealthDisadvantage Boolean @default(false)
+  armorCategory       String? // light | medium | heavy | shield
+  baseAc              Int?
+  dexCap              Int?
+  strengthReq         Int?
+  stealthDisadvantage Boolean  @default(false)
   // Büyülü / özel etkiler (yapılandırılmış)
-  effects        Json?
-  createdAt      DateTime @default(now())
+  effects             Json?
+  createdAt           DateTime @default(now())
 
   pack           ContentPack?    @relation(fields: [packId], references: [id], onDelete: Cascade)
   owner          User?           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
@@ -375,50 +375,50 @@ model Spell {
 }
 
 model Monster {
-  id            String   @id @default(cuid())
-  key           String?  @unique
-  packId        String?
-  ownerId       String?
-  name          String
-  nameEn        String?
-  type          String
-  size          String
-  alignment     String?
-  ac            Int
-  acNote        String?
-  hp            Int
-  hitDice       String
-  speed         Json
-  str           Int
-  dex           Int
-  con           Int
-  int           Int
-  wis           Int
-  cha           Int
-  savingThrows  Json?
-  skills        Json?
-  resistances   Json?
-  immunities    Json?
+  id                  String   @id @default(cuid())
+  key                 String?  @unique
+  packId              String?
+  ownerId             String?
+  name                String
+  nameEn              String?
+  type                String
+  size                String
+  alignment           String?
+  ac                  Int
+  acNote              String?
+  hp                  Int
+  hitDice             String
+  speed               Json
+  str                 Int
+  dex                 Int
+  con                 Int
+  int                 Int
+  wis                 Int
+  cha                 Int
+  savingThrows        Json?
+  skills              Json?
+  resistances         Json?
+  immunities          Json?
   conditionImmunities Json?
-  vulnerabilities Json?
-  senses        String?
-  languages     String?
-  cr            Float
-  xp            Int
-  traits        Json?
-  actions       Json?
-  bonusActions  Json?
-  reactions     Json?
-  legendaryActions Json?
-  description   String?
-  habitat       String?
-  behavior      String?
-  lore          String?
-  imageAssetId  String?
-  createdAt     DateTime @default(now())
+  vulnerabilities     Json?
+  senses              String?
+  languages           String?
+  cr                  Float
+  xp                  Int
+  traits              Json?
+  actions             Json?
+  bonusActions        Json?
+  reactions           Json?
+  legendaryActions    Json?
+  description         String?
+  habitat             String?
+  behavior            String?
+  lore                String?
+  imageAssetId        String?
+  createdAt           DateTime @default(now())
 
-  pack              ContentPack?      @relation(fields: [packId], references: [id], onDelete: Cascade)
-  owner             User?             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  pack              ContentPack?       @relation(fields: [packId], references: [id], onDelete: Cascade)
+  owner             User?              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   encounterMonsters EncounterMonster[]
   npcs              Npc[]
 
@@ -428,22 +428,22 @@ model Monster {
 // ─────────────────────────── DÜNYA ───────────────────────────
 
 model World {
-  id             String   @id @default(cuid())
-  ownerId        String
-  name           String
-  summary        String?
-  description    String?
-  history        String?
-  geography      String?
-  mythology      String?
-  legends        String?
-  magicSystem    String?
+  id              String   @id @default(cuid())
+  ownerId         String
+  name            String
+  summary         String?
+  description     String?
+  history         String?
+  geography       String?
+  mythology       String?
+  legends         String?
+  magicSystem     String?
   technologyLevel String?
-  atmosphere     String?
-  politics       String?
-  isTemplate     Boolean  @default(false)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  atmosphere      String?
+  politics        String?
+  isTemplate      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   owner        User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   continents   Continent[]
@@ -469,7 +469,7 @@ model Continent {
 
 // Krallık, bölge, il, vadi... hiyerarşik yapı
 model Region {
-  id             String    @id @default(cuid())
+  id             String     @id @default(cuid())
   worldId        String
   continentId    String?
   parentRegionId String?
@@ -477,38 +477,38 @@ model Region {
   name           String
   description    String?
   government     String?
-  isHidden       Boolean   @default(false)
-  world          World     @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  isHidden       Boolean    @default(false)
+  world          World      @relation(fields: [worldId], references: [id], onDelete: Cascade)
   continent      Continent? @relation(fields: [continentId], references: [id], onDelete: SetNull)
-  parent         Region?   @relation("RegionTree", fields: [parentRegionId], references: [id], onDelete: SetNull)
-  children       Region[]  @relation("RegionTree")
+  parent         Region?    @relation("RegionTree", fields: [parentRegionId], references: [id], onDelete: SetNull)
+  children       Region[]   @relation("RegionTree")
   locations      Location[]
 }
 
 model Location {
-  id          String   @id @default(cuid())
-  worldId     String
-  regionId    String?
+  id               String   @id @default(cuid())
+  worldId          String
+  regionId         String?
   parentLocationId String?
-  kind        String // city | village | castle | inn | temple | dungeon | forest | mountain | river | port | cave | landmark | secret
-  name        String
-  summary     String?
-  description String?
-  history     String?
-  secrets     String? // yalnızca DM
-  isHidden    Boolean  @default(false)
-  imageAssetId String?
-  createdAt   DateTime @default(now())
+  kind             String // city | village | castle | inn | temple | dungeon | forest | mountain | river | port | cave | landmark | secret
+  name             String
+  summary          String?
+  description      String?
+  history          String?
+  secrets          String? // yalnızca DM
+  isHidden         Boolean  @default(false)
+  imageAssetId     String?
+  createdAt        DateTime @default(now())
 
-  world       World       @relation(fields: [worldId], references: [id], onDelete: Cascade)
-  region      Region?     @relation(fields: [regionId], references: [id], onDelete: SetNull)
-  parent      Location?   @relation("LocationTree", fields: [parentLocationId], references: [id], onDelete: SetNull)
-  children    Location[]  @relation("LocationTree")
-  markers     MapMarker[]
-  scenes      Scene[]
-  npcs        Npc[]
-  linksFrom   LocationLink[] @relation("LinkFrom")
-  linksTo     LocationLink[] @relation("LinkTo")
+  world     World          @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  region    Region?        @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  parent    Location?      @relation("LocationTree", fields: [parentLocationId], references: [id], onDelete: SetNull)
+  children  Location[]     @relation("LocationTree")
+  markers   MapMarker[]
+  scenes    Scene[]
+  npcs      Npc[]
+  linksFrom LocationLink[] @relation("LinkFrom")
+  linksTo   LocationLink[] @relation("LinkTo")
 
   @@index([worldId])
 }
@@ -577,8 +577,8 @@ model Campaign {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
-  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  world        World?        @relation(fields: [worldId], references: [id], onDelete: SetNull)
+  owner        User            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  world        World?          @relation(fields: [worldId], references: [id], onDelete: SetNull)
   scenes       Scene[]
   quests       Quest[]
   encounters   Encounter[]
@@ -590,73 +590,74 @@ model Campaign {
 }
 
 model Scene {
-  id              String   @id @default(cuid())
-  campaignId      String
-  locationId      String?
-  name            String
-  description     String
-  isStart         Boolean  @default(false)
+  id                  String   @id @default(cuid())
+  campaignId          String
+  locationId          String?
+  name                String
+  description         String
+  isStart             Boolean  @default(false)
   // Atmosfer
-  environmentType String?
-  timeOfDay       String?
-  weather         String?
-  temperature     String?
-  lightLevel      String? // bright | dim | dark
-  mood            String?
-  visibility      String?
-  audioProfileId  String?
-  visualTheme     String?
+  environmentType     String?
+  timeOfDay           String?
+  weather             String?
+  temperature         String?
+  lightLevel          String? // bright | dim | dark
+  mood                String?
+  visibility          String?
+  audioProfileId      String?
+  visualTheme         String?
   // Gelecekteki görsel altyapı — sunumdan bağımsız veri
   backgroundAssetId   String?
   illustrationAssetId String?
-  camera          Json?
-  layout          Json?
+  camera              Json?
+  layout              Json?
   // Tasarım
-  possibleEvents  String?
-  playerOptions   Json?
-  triggers        Json?
-  successConditions String?
-  failureConditions String?
-  dmNotes         String? // yalnızca DM
-  hiddenInfo      String? // yalnızca DM
-  soundKey        String? // hazır ses profili (yoksa atmosferden türetilir)
-  sketchKey       String? // kodla çizilen sahne eskizi (src/content/sketches.ts)
-  onEnter         Json? // sahneye ilk girişte uygulanan etkiler (motor Effect[])
-  endingKind      String? // victory | defeat | neutral → bitiş sahnesi
-  endingTitle     String?
-  nodeX           Float?
-  nodeY           Float?
-  createdAt       DateTime @default(now())
+  possibleEvents      String?
+  playerOptions       Json?
+  triggers            Json?
+  successConditions   String?
+  failureConditions   String?
+  dmNotes             String? // yalnızca DM
+  hiddenInfo          String? // yalnızca DM
+  soundKey            String? // hazır ses profili (yoksa atmosferden türetilir)
+  sketchKey           String? // kodla çizilen sahne eskizi (src/content/sketches.ts)
+  isCheckpoint        Boolean  @default(false) // oyuncu bu sahneye girince otomatik kayıt noktası oluşur
+  onEnter             Json? // sahneye ilk girişte uygulanan etkiler (motor Effect[])
+  endingKind          String? // victory | defeat | neutral → bitiş sahnesi
+  endingTitle         String?
+  nodeX               Float?
+  nodeY               Float?
+  createdAt           DateTime @default(now())
 
-  campaign      Campaign          @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  location      Location?         @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  audioProfile  AudioProfile?     @relation(fields: [audioProfileId], references: [id], onDelete: SetNull)
-  objects       SceneObject[]
-  npcs          SceneNpc[]
-  choices       SceneChoice[]
-  incoming      ChoiceOutcome[]
-  encounters    Encounter[]
+  campaign     Campaign        @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  location     Location?       @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  audioProfile AudioProfile?   @relation(fields: [audioProfileId], references: [id], onDelete: SetNull)
+  objects      SceneObject[]
+  npcs         SceneNpc[]
+  choices      SceneChoice[]
+  incoming     ChoiceOutcome[]
+  encounters   Encounter[]
 
   @@index([campaignId])
 }
 
 // Oyuncu seçeneği = sahne geçişi. Koşul (requires) seçeneğin görünürlüğünü belirler; sonuçlar ayrı satırlardır.
 model SceneChoice {
-  id          String   @id @default(cuid())
+  id          String          @id @default(cuid())
   sceneId     String
-  order       Int      @default(0)
+  order       Int             @default(0)
   label       String
   hint        String?
-  kind        String   @default("plain") // plain | check | combat
-  once        Boolean  @default(false)
+  kind        String          @default("plain") // plain | check | combat
+  once        Boolean         @default(false)
   requires    Json? // motor Requirement: { flag, notFlag, item, minGold, classes, quest }
   checkKind   String? // check | save
   skill       String?
   ability     String?
   dc          Int?
   encounterId String?
-  scene       Scene          @relation(fields: [sceneId], references: [id], onDelete: Cascade)
-  encounter   Encounter?     @relation(fields: [encounterId], references: [id], onDelete: SetNull)
+  scene       Scene           @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  encounter   Encounter?      @relation(fields: [encounterId], references: [id], onDelete: SetNull)
   outcomes    ChoiceOutcome[]
 
   @@index([sceneId])
@@ -677,19 +678,19 @@ model ChoiceOutcome {
 }
 
 model SceneObject {
-  id            String  @id @default(cuid())
-  sceneId       String
-  itemId        String?
-  name          String
-  description   String?
-  isHidden      Boolean @default(false)
-  isInteractive Boolean @default(false)
-  discoveryDc   Int?
+  id             String  @id @default(cuid())
+  sceneId        String
+  itemId         String?
+  name           String
+  description    String?
+  isHidden       Boolean @default(false)
+  isInteractive  Boolean @default(false)
+  discoveryDc    Int?
   discoverySkill String?
-  onInteract    Json?
-  position      Json?
-  scene         Scene   @relation(fields: [sceneId], references: [id], onDelete: Cascade)
-  item          Item?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  onInteract     Json?
+  position       Json?
+  scene          Scene   @relation(fields: [sceneId], references: [id], onDelete: Cascade)
+  item           Item?   @relation(fields: [itemId], references: [id], onDelete: SetNull)
 }
 
 model SceneNpc {
@@ -705,31 +706,31 @@ model SceneNpc {
 }
 
 model Npc {
-  id          String   @id @default(cuid())
-  ownerId     String
-  worldId     String?
-  campaignId  String?
-  locationId  String?
-  monsterId   String? // savaş istatistikleri
-  name        String
-  species     String?
-  age         String?
-  appearance  String?
-  occupation  String?
-  personality String?
-  speechStyle String?
-  dialogue    String? // örnek replikler (DM)
-  motivation  String?
-  goal        String?
-  fear        String?
-  secrets     String? // yalnızca DM
-  backstory   String?
-  knowledge   String?
-  inventoryNotes String?
-  attitudeNotes  String? // oyuncuyla ilişkisi (tasarım)
-  defaultAttitude String @default("neutral") // hostile | unfriendly | neutral | friendly | helpful
-  isAlive     Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id              String   @id @default(cuid())
+  ownerId         String
+  worldId         String?
+  campaignId      String?
+  locationId      String?
+  monsterId       String? // savaş istatistikleri
+  name            String
+  species         String?
+  age             String?
+  appearance      String?
+  occupation      String?
+  personality     String?
+  speechStyle     String?
+  dialogue        String? // örnek replikler (DM)
+  motivation      String?
+  goal            String?
+  fear            String?
+  secrets         String? // yalnızca DM
+  backstory       String?
+  knowledge       String?
+  inventoryNotes  String?
+  attitudeNotes   String? // oyuncuyla ilişkisi (tasarım)
+  defaultAttitude String   @default("neutral") // hostile | unfriendly | neutral | friendly | helpful
+  isAlive         Boolean  @default(true)
+  createdAt       DateTime @default(now())
 
   owner         User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   world         World?            @relation(fields: [worldId], references: [id], onDelete: SetNull)
@@ -761,24 +762,24 @@ model NpcRelationship {
 }
 
 model Quest {
-  id           String   @id @default(cuid())
-  campaignId   String
-  parentQuestId String?
-  giverNpcId   String?
-  name         String
-  summary      String?
-  description  String?
-  kind         String   @default("side") // main | side | personal
-  rewards      Json?
-  xpReward     Int      @default(0)
-  isHidden     Boolean  @default(false)
+  id              String           @id @default(cuid())
+  campaignId      String
+  parentQuestId   String?
+  giverNpcId      String?
+  name            String
+  summary         String?
+  description     String?
+  kind            String           @default("side") // main | side | personal
+  rewards         Json?
+  xpReward        Int              @default(0)
+  isHidden        Boolean          @default(false)
   unlockCondition Json?
-  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  parent       Quest?   @relation("QuestChain", fields: [parentQuestId], references: [id], onDelete: SetNull)
-  children     Quest[]  @relation("QuestChain")
-  giver        Npc?     @relation(fields: [giverNpcId], references: [id], onDelete: SetNull)
-  objectives   QuestObjective[]
-  progress     QuestProgress[]
+  campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  parent          Quest?           @relation("QuestChain", fields: [parentQuestId], references: [id], onDelete: SetNull)
+  children        Quest[]          @relation("QuestChain")
+  giver           Npc?             @relation(fields: [giverNpcId], references: [id], onDelete: SetNull)
+  objectives      QuestObjective[]
+  progress        QuestProgress[]
 }
 
 model QuestObjective {
@@ -806,14 +807,14 @@ model QuestProgress {
 }
 
 model Encounter {
-  id          String   @id @default(cuid())
+  id          String             @id @default(cuid())
   campaignId  String
   sceneId     String?
   name        String
   description String?
   difficulty  String?
-  campaign    Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  scene       Scene?   @relation(fields: [sceneId], references: [id], onDelete: SetNull)
+  campaign    Campaign           @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  scene       Scene?             @relation(fields: [sceneId], references: [id], onDelete: SetNull)
   monsters    EncounterMonster[]
   combats     CombatSession[]
   choices     SceneChoice[]
@@ -831,32 +832,32 @@ model EncounterMonster {
 // ─────────────────────────── OYUN OTURUMU ───────────────────────────
 
 model GameSession {
-  id             String   @id @default(cuid())
-  ownerId        String
-  characterId    String?
-  campaignId     String?
-  worldId        String?
-  mode           String   @default("solo") // solo (AI DM) | gamebook (hazır macera, AI'sız) | dm-led
-  title          String
-  status         String   @default("active") // active | paused | completed
-  currentSceneId String?
-  inGameTime     String?
-  difficulty     String   @default("normal")
-  tone           String?
-  storyLength    String?
+  id                 String   @id @default(cuid())
+  ownerId            String
+  characterId        String?
+  campaignId         String?
+  worldId            String?
+  mode               String   @default("solo") // solo (AI DM) | gamebook (hazır macera, AI'sız) | dm-led
+  title              String
+  status             String   @default("active") // active | paused | completed
+  currentSceneId     String?
+  inGameTime         String?
+  difficulty         String   @default("normal")
+  tone               String?
+  storyLength        String?
   explorationDensity String?
-  combatFrequency String?
-  flags          Json? // hikâye bayrakları (found_letter: true)
-  premise        String? // oyuncunun macera fikri
-  scene          Json? // { title, location, mood, lighting, weather, timeOfDay } — oyuncuya görünür atmosfer
+  combatFrequency    String?
+  flags              Json? // hikâye bayrakları (found_letter: true)
+  premise            String? // oyuncunun macera fikri
+  scene              Json? // { title, location, mood, lighting, weather, timeOfDay } — oyuncuya görünür atmosfer
   // AI DM durumu (yalnızca sunucu): oturum başında dondurulan sistem istemi ve model.
-  systemPrompt   String?
-  aiProvider     String? // anthropic | ollama — oturuma sabitlenir
-  aiModel        String?
-  epoch          Int      @default(0) // sıkıştırma dönemi: yalnızca güncel dönemin mesajları gönderilir
-  pendingRoll    Json? // DM'in oyuncudan istediği, henüz atılmamış zar (tool_use bekliyor)
-  lastPlayedAt   DateTime @default(now())
-  createdAt      DateTime @default(now())
+  systemPrompt       String?
+  aiProvider         String? // anthropic | ollama — oturuma sabitlenir
+  aiModel            String?
+  epoch              Int      @default(0) // sıkıştırma dönemi: yalnızca güncel dönemin mesajları gönderilir
+  pendingRoll        Json? // DM'in oyuncudan istediği, henüz atılmamış zar (tool_use bekliyor)
+  lastPlayedAt       DateTime @default(now())
+  createdAt          DateTime @default(now())
 
   owner         User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   character     Character?               @relation(fields: [characterId], references: [id], onDelete: SetNull)
@@ -872,6 +873,7 @@ model GameSession {
   journal       JournalEntry[]
   relationships NpcRelationship[]
   dmMessages    DmMessage[]
+  checkpoints   GameCheckpoint[]
 
   @@index([ownerId, lastPlayedAt])
 }
@@ -1121,4 +1123,104 @@ model WorkshopDraft {
 
   @@index([ownerId, createdAt])
   @@index([campaignId, status])
+}
+
+// ─────────────── Kayıt noktaları (oyun kitabı) ───────────────
+// Oyuncunun ilerlemesinin bir anlık kopyası. Yenilgide ya da istediğinde buradan devam edilir. Karakterin
+// değerleri sütunlarda, eşya/büyü yuvası/durum/görev/NPC tutumu ayrı tablolarda tutulur (sorgulanabilir).
+model GameCheckpoint {
+  id                 String   @id @default(cuid())
+  gameSessionId      String
+  characterId        String
+  kind               String // auto | manual
+  label              String // sahnenin adı
+  sceneId            String
+  engineState        Json // oyun kitabı motorunun küçük durumu: bayraklar, ziyaret edilen sahneler, kullanılan seçimler
+  level              Int
+  xp                 Int
+  maxHp              Int
+  currentHp          Int
+  tempHp             Int
+  hitDiceSpent       Int
+  deathSaveSuccesses Int
+  deathSaveFailures  Int
+  exhaustion         Int
+  heroicInspiration  Boolean
+  cp                 Int
+  sp                 Int
+  ep                 Int
+  gp                 Int
+  pp                 Int
+  createdAt          DateTime @default(now())
+
+  gameSession GameSession           @relation(fields: [gameSessionId], references: [id], onDelete: Cascade)
+  items       CheckpointItem[]
+  spellSlots  CheckpointSpellSlot[]
+  conditions  CheckpointCondition[]
+  quests      CheckpointQuest[]
+  relations   CheckpointRelation[]
+
+  @@index([gameSessionId, createdAt])
+}
+
+model CheckpointItem {
+  id           String         @id @default(cuid())
+  checkpointId String
+  itemId       String?
+  customName   String?
+  quantity     Int
+  equipped     Boolean
+  attuned      Boolean
+  slot         String?
+  notes        String?
+  checkpoint   GameCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@index([checkpointId])
+}
+
+model CheckpointSpellSlot {
+  id           String         @id @default(cuid())
+  checkpointId String
+  slotLevel    Int
+  max          Int
+  used         Int
+  isPact       Boolean
+  checkpoint   GameCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@index([checkpointId])
+}
+
+model CheckpointCondition {
+  id           String         @id @default(cuid())
+  checkpointId String
+  condition    String
+  source       String?
+  expiresAt    String?
+  checkpoint   GameCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@index([checkpointId])
+}
+
+model CheckpointQuest {
+  id                  String         @id @default(cuid())
+  checkpointId        String
+  questId             String
+  status              String
+  completedObjectives Json?
+  checkpoint          GameCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@index([checkpointId])
+}
+
+model CheckpointRelation {
+  id           String         @id @default(cuid())
+  checkpointId String
+  npcId        String
+  targetType   String
+  targetId     String
+  attitude     Int
+  notes        String?
+  checkpoint   GameCheckpoint @relation(fields: [checkpointId], references: [id], onDelete: Cascade)
+
+  @@index([checkpointId])
 }

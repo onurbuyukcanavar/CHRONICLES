@@ -2,7 +2,7 @@
 // Hazır macera (oyun kitabı) ekranı — AI gerektirmez. Seçimler ve savaş eylemleri sunucuya gider,
 // zarları ve sonuçları oyun motoru belirler; yanıt güncel görünümdür.
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Crosshair, Dices, Footprints, FlaskConical, IdCard, ScrollText, Sparkles, Swords } from "lucide-react";
+import { BookOpen, Crosshair, Dices, Footprints, FlaskConical, History, IdCard, ScrollText, Sparkles, Swords } from "lucide-react";
 import { SCENE_SKETCHES, type SceneSketchKey } from "@/content/sketches";
 import { SketchSvg } from "@/components/sketch/SketchFrame";
 import { SCENE_H, SCENE_W, SceneDrawing } from "@/components/sketch/scenes";
@@ -10,6 +10,7 @@ import { Badge, Button, ButtonLink, Field, Panel, Select, cx } from "@/component
 import type { GamebookView } from "@/server/gamebook/service";
 import type { Volumes } from "@/audio/ambience";
 import { AdventureSidebar, Entry } from "./AdventureParts";
+import { CheckpointPanel, RESTORE_CONFIRM, type Checkpoint } from "./CheckpointPanel";
 
 type Action =
   | { type: "choice"; choiceId: string }
@@ -22,12 +23,16 @@ const ENDING_TONE = { victory: "border-emerald/50", defeat: "border-bordo-bright
 const ENDING_LABEL = { victory: "Zafer", defeat: "Yenilgi", neutral: "Belirsiz son" } as const;
 const ENDING_LINE = {
   victory: "Hikâye burada iyi bir yerde kapanıyor. Kazandığın XP, altın ve eşyalar karakterinde kalır.",
-  defeat: "Bu kez şans senden yana değildi. Karakterin yaşıyor; dinlenip yeni bir maceraya çıkabilir.",
+  defeat: "Bu kez şans senden yana değildi. Son kayıt noktasından devam edebilir ya da yeni bir maceraya çıkabilirsin.",
   neutral: "Hikâye yarım kaldı. Belki bir gün geri dönersin. Kazandıkların karakterinde kalır.",
 } as const;
 
 /** Maceranın sonunda büyük eskizli kapanış sayfası. */
-function EndingScreen({ ending, sketch, character }: { ending: NonNullable<GamebookView["gamebook"]["ending"]>; sketch: SceneSketchKey | null; character: GamebookView["character"] }) {
+function EndingScreen({ ending, sketch, character, resume, busy, onResume }: {
+  ending: NonNullable<GamebookView["gamebook"]["ending"]>; sketch: SceneSketchKey | null; character: GamebookView["character"];
+  /** Dönülebilecek en yeni kayıt (zaferde yok) */
+  resume: Checkpoint | null; busy: boolean; onResume: (cp: Checkpoint) => void;
+}) {
   const k = ending.kind;
   return (
     <Panel ornate className={cx("overflow-hidden p-0 text-center page-turn", ENDING_TONE[k])}>
@@ -46,6 +51,12 @@ function EndingScreen({ ending, sketch, character }: { ending: NonNullable<Gameb
           <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-text-faint">
             <span>{character.name}</span><span>Seviye {character.level}</span><span>{character.xp} XP</span><span>{character.gp} altın</span>
           </p>
+        )}
+        {resume && (
+          <div className="mx-auto mt-5 max-w-md rounded-lg border border-gold-dim/50 bg-gold/5 p-3">
+            <Button disabled={busy} onClick={() => onResume(resume)} className="w-full"><History size={15} /> Son kayıttan devam et</Button>
+            <p className="mt-1.5 text-xs text-text-faint">{resume.label}</p>
+          </div>
         )}
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           {character && <ButtonLink href={`/journal?character=${character.id}`} variant="secondary"><ScrollText size={14} /> Günlüğü oku</ButtonLink>}
@@ -90,12 +101,18 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
 
   const targetId = ca?.targets.some((t) => t.id === target) ? target : ca?.targets[0]?.id ?? "";
 
-  async function act(action: Action) {
+  const act = (action: Action) => post("act", action);
+  const save = () => post("checkpoints", { type: "save" });
+  function restore(cp: Checkpoint) {
+    if (window.confirm(RESTORE_CONFIRM)) post("checkpoints", { type: "restore", checkpointId: cp.id });
+  }
+
+  async function post(path: "act" | "checkpoints", body: object) {
     if (busy) return;
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/api/adventures/${view.id}/act`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action) });
+      const res = await fetch(`/api/adventures/${view.id}/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error ?? "Eylem başarısız oldu");
       setView(data as GamebookView);
@@ -107,6 +124,7 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
   }
 
   const c = view.character;
+  const resume = gb.ending && gb.ending.kind !== "victory" ? gb.checkpoints.find((x) => !x.blocked) ?? null : null;
   const canDrink = gb.potions > 0 && !!c && c.currentHp < c.maxHp && !gb.ending && (!ca || ca.yourTurn);
 
   return (
@@ -130,7 +148,7 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
 
         <div className="mt-4">
           {gb.ending ? (
-            <EndingScreen ending={gb.ending} sketch={gb.endingSketch} character={c} />
+            <EndingScreen ending={gb.ending} sketch={gb.endingSketch} character={c} resume={resume} busy={busy} onResume={restore} />
           ) : ca ? (
             <Panel className="border-bordo-bright/40 p-4">
               <p className="font-display mb-3 flex items-center gap-2 text-sm uppercase tracking-widest text-bordo-bright"><Swords size={14} /> Savaş — {ca.yourTurn ? "senin sıran" : "düşmanın sırası"}</p>
@@ -201,6 +219,11 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
               )}
               <p className="mt-3 text-[11px] text-text-faint">Zarlı seçimlerde kontrolü oyun motoru atar; Zorluk Sınıfı gizlidir.</p>
             </Panel>
+          )}
+          {(!gb.ending || gb.ending.kind !== "victory") && (
+            <div className="mt-4">
+              <CheckpointPanel checkpoints={gb.checkpoints} saveBlocked={gb.saveBlocked} busy={busy} onSave={save} onRestore={restore} />
+            </div>
           )}
         </div>
       </section>

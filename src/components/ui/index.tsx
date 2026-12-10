@@ -45,7 +45,7 @@ export function PanelTitle({ children, icon, action }: { children: ReactNode; ic
 
 export function PageHeader({ title, subtitle, eyebrow, actions }: { title: string; subtitle?: ReactNode; eyebrow?: string; actions?: ReactNode }) {
   return (
-    <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-rise">
+    <header className="relative z-20 mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between animate-rise">
       <div>
         {eyebrow && <p lang="en" className="font-display mb-1 text-xs uppercase tracking-[0.25em] text-gold-dim">{eyebrow}</p>}
         <h1 className="font-display text-gilded text-3xl font-semibold sm:text-4xl">{title}</h1>

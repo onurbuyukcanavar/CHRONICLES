@@ -117,6 +117,7 @@ export function compileCampaign(c: LoadedCampaign): AdventureModule {
       ...(s.visibility ? { visibility: a.visibility } : {}),
       ...(s.soundKey && SOUND_PROFILES[s.soundKey] ? { sound: s.soundKey } : {}),
       ...(isSceneSketch(s.sketchKey) ? { illustration: s.sketchKey } : {}),
+      ...(s.isCheckpoint && !s.endingKind ? { checkpoint: true } : {}),
       text: s.description || s.name,
       ...(s.npcs?.length ? { npcs: s.npcs.map((n) => ({ id: n.npc.id, name: n.npc.name })) } : {}),
       ...(asEffects(s.onEnter) ? { onEnter: asEffects(s.onEnter) } : {}),

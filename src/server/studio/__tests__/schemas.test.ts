@@ -28,6 +28,8 @@ describe("stüdyo şemaları", () => {
     expect(sceneSchema.safeParse({ name: "Han", description: "", campaignId: "baska" }).success).toBe(false);
     expect(sceneSchema.safeParse({ name: "Han", description: "", sketchKey: "genel-kamp" }).success).toBe(true);
     expect(sceneSchema.safeParse({ name: "Han", description: "", sketchKey: null }).success).toBe(true);
+    expect(sceneSchema.safeParse({ name: "Han", description: "", isCheckpoint: true }).success).toBe(true);
+    expect(sceneSchema.safeParse({ name: "Han", description: "", isCheckpoint: "evet" }).success).toBe(false);
     expect(sceneSchema.safeParse({ name: "Han", description: "", sketchKey: "https://kotu.example/resim.png" }).success).toBe(false);
   });
 

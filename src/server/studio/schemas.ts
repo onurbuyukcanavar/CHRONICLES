@@ -87,6 +87,7 @@ export const sceneSchema = z
     environmentType: z.enum(LOCATION_KINDS).nullable().optional(),
     soundKey: z.enum(Object.keys(SOUND_PROFILES) as [string, ...string[]]).nullable().optional(),
     sketchKey: z.enum(SCENE_SKETCH_KEYS).nullable().optional(),
+    isCheckpoint: z.boolean().optional(),
     possibleEvents: text(4000),
     successConditions: text(2000),
     failureConditions: text(2000),
