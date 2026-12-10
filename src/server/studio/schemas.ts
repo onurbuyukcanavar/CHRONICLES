@@ -1,5 +1,6 @@
 // DM Stüdyosu girdi şemaları. Etki ve koşul biçimleri oyun kitabı motorundaki (engine/gamebook) tiplerle birebir aynıdır;
 // sunucu bunları doğrudan derleyiciye ve motora verir.
+import { SCENE_SKETCH_KEYS } from "@/content/sketches";
 import { z } from "zod";
 import { ABILITIES, SKILL_KEYS, type Skill } from "@/content/srd/core";
 import { LIGHTINGS, LOCATION_KINDS, MOODS, SOUND_PROFILES, TEMPERATURES, TIMES, VISIBILITIES, WEATHERS } from "@/engine/atmosphere";
@@ -85,6 +86,7 @@ export const sceneSchema = z
     visibility: z.enum(VISIBILITIES).nullable().optional(),
     environmentType: z.enum(LOCATION_KINDS).nullable().optional(),
     soundKey: z.enum(Object.keys(SOUND_PROFILES) as [string, ...string[]]).nullable().optional(),
+    sketchKey: z.enum(SCENE_SKETCH_KEYS).nullable().optional(),
     possibleEvents: text(4000),
     successConditions: text(2000),
     failureConditions: text(2000),

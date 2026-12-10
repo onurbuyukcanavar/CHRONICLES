@@ -249,6 +249,11 @@ export async function publicView(sessionId: string, userId: string) {
     character: character
       ? {
           id: character.id, name: character.name, level: character.level, classKey: character.classes[0]?.classKey ?? null,
+          // Portre eskizi için görünüş (oyuncunun kendi karakteri)
+          portrait: {
+            speciesKey: character.speciesKey, speciesOption: character.speciesOption, age: character.age, height: character.height, hair: character.hair,
+            eyes: character.eyes, skin: character.skin, appearance: character.appearance, distinguishingMarks: character.distinguishingMarks, description: character.description,
+          },
           currentHp: character.currentHp, maxHp: character.maxHp, tempHp: character.tempHp, xp: character.xp, gp: character.gp,
           deathSaveSuccesses: character.deathSaveSuccesses, deathSaveFailures: character.deathSaveFailures,
           conditions: character.conditions.map((x) => condTr(x.condition)),

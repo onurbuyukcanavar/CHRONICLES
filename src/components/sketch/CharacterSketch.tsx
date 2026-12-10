@@ -2,13 +2,15 @@
 // Karakterin görünüş alanlarından kodla çizilen kurşun kalem portre (baş ve omuzlar).
 // Özellikler src/lib/portrait.ts ile çıkarılır; aynı karakter her zaman aynı eskizi alır.
 import { useId, useMemo } from "react";
-import { ellipse, rng, wobble, type Pt, type Rng } from "@/lib/sketch";
+import { ellipse, hatch, rng, wobble, type Pt, type Rng } from "@/lib/sketch";
 import { portraitFeatures, type PortraitFeatures, type PortraitInput } from "@/lib/portrait";
-import { Erase, Fill, Ink, Mask, Shade, SketchSvg, Wash } from "./SketchFrame";
+import { Clip, Erase, Fill, Highlight, Ink, Mask, Shade, SketchSvg, Wash } from "./SketchFrame";
 
 const W = 120;
 const H = 150;
 const HX = 60;
+/** Özenli portrede baş ve omuzlara yakın kadraj (120:150 oranı korunur). */
+const ZOOM = [16, 12, 88, 110] as const;
 
 function poly(pts: readonly Pt[]): string {
   return "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L") + " Z";
@@ -118,18 +120,36 @@ function HairBack({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: numbe
   return <Ink d={parts.join(" ")} w={0.8} o={0.8} />;
 }
 
-function HairFront({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; ry: number; hy: number }) {
+function HairFront({ f, r, rx, ry, hy, fine }: { f: PortraitFeatures; r: Rng; rx: number; ry: number; hy: number; fine?: boolean }) {
   if (f.hood) return <Shade d={Array.from({ length: 5 }, (_, i) => wobble([[HX - 10 + i * 5, hy - ry * 0.75], [HX - 12 + i * 5 + r() * 2, hy - ry * 0.45]], r, 0.3)).join(" ")} o={0.6} w={0.7} />;
   if (f.hairLength === "none") return <Shade d={ellipse(HX - rx * 0.35, hy - ry * 0.72, 4, 2, r, { from: Math.PI, to: Math.PI * 1.8 })} o={0.5} />;
   const top = ellipse(HX, hy - 1, rx + 2.5, ry + 3, r, { from: Math.PI * 1.02, to: Math.PI * 1.98, amp: 0.5 });
   const fringeY = hy - ry * 0.42;
-  const hairline = wobble([[HX - rx - 0.5, hy - 2], [HX - rx * 0.6, fringeY], [HX - rx * 0.1, fringeY - 3], [HX + rx * 0.5, fringeY + 1], [HX + rx + 0.5, hy - 2]], r, 0.5);
-  const strands = Array.from({ length: 9 }, (_, i) => {
-    const t = (i + 0.5) / 9;
+  // Saç çizgisi. Özenli çizimde yandan ayrılmış, alnı açık bırakan dalgalı çizgi; sade çizimde kâkül.
+  const side = f.seed % 2 ? 1 : -1;
+  const partX = HX - side * rx * 0.32;
+  const hl: Pt[] = fine
+    ? [[HX - rx - 0.5, hy - 2], [HX - rx * 0.86, hy - ry * 0.3], [HX - side * rx * 0.55, hy - ry * 0.55], [partX, hy - ry * 0.66], [HX + side * rx * 0.15, hy - ry * 0.5], [HX + side * rx * 0.7, hy - ry * 0.38], [HX + rx * 0.9, hy - ry * 0.2], [HX + rx + 0.5, hy - 2]]
+    : [[HX - rx - 0.5, hy - 2], [HX - rx * 0.6, fringeY], [HX - rx * 0.1, fringeY - 3], [HX + rx * 0.5, fringeY + 1], [HX + rx + 0.5, hy - 2]];
+  const hairline = wobble(hl, r, fine ? 0.3 : 0.5);
+  const n = fine ? 26 : 9;
+  const strands = Array.from({ length: n }, (_, i) => {
+    const t = (i + 0.5) / n;
+    if (fine) {
+      // ayrımdan iki yana taranan teller: saç çizgisi üzerindeki bir noktaya kavisle iner
+      const k = Math.min(hl.length - 2, Math.floor(t * (hl.length - 1)));
+      const u = t * (hl.length - 1) - k;
+      const ex = hl[k][0] + (hl[k + 1][0] - hl[k][0]) * u;
+      const ey = hl[k][1] + (hl[k + 1][1] - hl[k][1]) * u;
+      const sx = partX + (ex - partX) * 0.12;
+      const sy = hy - ry - 2.5;
+      const bulge = (ex - partX) * 0.35;
+      return wobble([[sx, sy], [sx + (ex - sx) * 0.5 + bulge * 0.4, sy + (ey - sy) * 0.45 - 2], [ex + (r() - 0.5) * 1.2, ey - 0.5 - r() * 1.5]], r, 0.15);
+    }
     const x0 = HX - rx + t * rx * 2;
     return wobble([[HX + (x0 - HX) * 0.3, hy - ry - 2], [x0 + (r() - 0.5) * 3, fringeY + (r() - 0.3) * 3]], r, 0.4);
-  }).join(" ");
-  const cap = poly([...Array.from({ length: 13 }, (_, i) => { const a = Math.PI + (i / 12) * Math.PI; return [HX + Math.cos(a) * (rx + 2.5), hy - 1 + Math.sin(a) * (ry + 3)] as Pt; }), [HX + rx + 0.5, hy - 2], [HX + rx * 0.5, fringeY + 1], [HX - rx * 0.1, fringeY - 3], [HX - rx * 0.6, fringeY], [HX - rx - 0.5, hy - 2]]);
+  }).join(" ") + (fine ? " " + wobble([[partX, hy - ry - 3], [partX + side * 0.5, hy - ry * 0.66]], r, 0.1) : "");
+  const cap = poly([...Array.from({ length: 13 }, (_, i) => { const a = Math.PI + (i / 12) * Math.PI; return [HX + Math.cos(a) * (rx + 2.5), hy - 1 + Math.sin(a) * (ry + 3)] as Pt; }), ...hl.slice().reverse()]);
   const dark = f.hairColor === "#2a2420" || f.hairColor === "#6b4a2e";
   const long = f.hairLength === "long" ? 122 : f.hairLength === "medium" ? hy + ry * 0.75 : hy;
   const strip = (d: 1 | -1): Pt[] => [[HX + d * (rx - 1), hy - ry * 0.4], [HX + d * (rx + 3), hy - ry * 0.4], [HX + d * (rx + 6), hy + ry * 0.3], [HX + d * (rx + 6.5), long], [HX + d * (rx + 1), long - 6], [HX + d * (rx - 1), hy + ry * 0.2]];
@@ -137,7 +157,7 @@ function HairFront({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: numb
   const clipId = "hc" + useId().replace(/[^a-zA-Z0-9]/g, "");
   const extra: string[] = [];
   if (f.hairStyle === "curly") for (let i = 0; i < 12; i++) { const a = Math.PI + (i / 11) * Math.PI; extra.push(ellipse(HX + Math.cos(a) * (rx + 2), hy - 1 + Math.sin(a) * (ry + 2.5), 2.6, 2.2, r, { amp: 0.2 })); }
-  if (f.hairStyle === "messy") for (let i = 0; i < 9; i++) { const a = Math.PI * 1.08 + (i / 8) * Math.PI * 0.84; const x = HX + Math.cos(a) * (rx + 2); const y = hy - 1 + Math.sin(a) * (ry + 3); const l = 2 + r() * 3; const b = a + (r() - 0.5) * 0.9; extra.push(wobble([[x, y], [x + Math.cos(b) * l, y + Math.sin(b) * l]], r, 0.2)); }
+  if (f.hairStyle === "messy") for (let i = 0; i < 9; i++) { const a = Math.PI * 1.08 + (i / 8) * Math.PI * 0.84; const x = HX + Math.cos(a) * (rx + 2); const y = hy - 1 + Math.sin(a) * (ry + 3); const l = 2.5 + r() * 2.5; const b = a + 0.5 + r() * 0.5; extra.push(wobble([[x - Math.cos(a) * 1.5, y - Math.sin(a) * 1.5], [x + Math.cos(b) * l, y + Math.sin(b) * l], [x + Math.cos(a + 1.2) * 2.5, y + Math.sin(a + 1.2) * 2.5]], r, 0.15)); }
   if (f.hairStyle === "bun") extra.push(ellipse(HX, hy - ry - 6, 7, 6, r) + " " + ellipse(HX, hy - ry - 6, 3.5, 3, r, { from: 0, to: Math.PI * 1.6 }));
   if (f.hairStyle === "braid") for (let i = 0; i < 9; i++) { const y = hy + 6 + i * 6.5; const x = HX + rx + 4 + i * 0.5; extra.push(ellipse(x, y, 3.2, 3.6, r, { amp: 0.2 })); }
   return (
@@ -156,7 +176,7 @@ function HairFront({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: numb
   );
 }
 
-function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; ry: number; hy: number }) {
+function Face({ f, r, rx, ry, hy, fine }: { f: PortraitFeatures; r: Rng; rx: number; ry: number; hy: number; fine?: boolean }) {
   const ey = hy + (f.species === "dragonborn" ? -4 : 1);
   const ex = 7 * f.eyeGap;
   const out: React.ReactNode[] = [];
@@ -179,6 +199,7 @@ function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
   if (!f.hood) out.push(<Ink key="ears" d={ear(-1) + " " + ear(1)} w={0.9} />);
 
   // gözler
+  if (fine) out.push(<FineEyes key="fe" f={f} r={r} ex={ex} ey={ey} />);
   const eyes: string[] = [];
   for (const dir of [-1, 1] as const) {
     const x = HX + dir * ex;
@@ -188,8 +209,8 @@ function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
     const by = ey - 6 - (f.species === "orc" || f.species === "goliath" || f.species === "dwarf" ? -1 : 0);
     eyes.push(wobble([[x - 4.5, by + tilt], [x, by - 1.2], [x + 4.5, by - tilt]], r, 0.2));
   }
-  out.push(<Ink key="eyes" d={eyes.join(" ")} w={f.species === "orc" || f.species === "dwarf" || f.species === "goliath" ? 1.2 : 0.9} />);
-  for (const dir of [-1, 1] as const) {
+  if (!fine) out.push(<Ink key="eyes" d={eyes.join(" ")} w={f.species === "orc" || f.species === "dwarf" || f.species === "goliath" ? 1.2 : 0.9} />);
+  if (!fine) for (const dir of [-1, 1] as const) {
     if (f.eyepatch && dir === 1) continue;
     const x = HX + dir * ex;
     if (f.species === "dragonborn" || f.species === "tiefling") out.push(<path key={`i${dir}`} d={`M${x} ${ey - 1.8} L${x} ${ey + 1.4}`} stroke="#2b241c" strokeWidth={1.4} strokeLinecap="round" />);
@@ -205,10 +226,11 @@ function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
     out.push(<Shade key="scales" d={Array.from({ length: 16 }, () => { const x = HX - rx * 0.8 + r() * rx * 1.6; const y = hy - ry * 0.8 + r() * ry * 0.9; return ellipse(x, y, 2, 1.4, r, { from: 0, to: Math.PI, amp: 0.1 }); }).join(" ")} o={0.5} />);
   } else {
     const big = f.species === "gnome" || f.species === "dwarf";
-    out.push(<Ink key="nose" d={wobble([[HX - 0.5, ey + 1], [HX - 2.5, hy + 10], [HX + 1.5, hy + 11]], r, 0.2) + (big ? " " + ellipse(HX - 0.5, hy + 9, 4, 3.2, r, { from: 0.2, to: Math.PI * 1.2 }) : "")} w={0.9} />);
+    if (fine) out.push(<FineNoseMouth key="fn" f={f} r={r} ey={ey} hy={hy} big={big} />);
+    else out.push(<Ink key="nose" d={wobble([[HX - 0.5, ey + 1], [HX - 2.5, hy + 10], [HX + 1.5, hy + 11]], r, 0.2) + (big ? " " + ellipse(HX - 0.5, hy + 9, 4, 3.2, r, { from: 0.2, to: Math.PI * 1.2 }) : "")} w={0.9} />);
     const my = hy + 15 + (big ? 1 : 0);
-    if (f.beard !== "long" && f.beard !== "braided") out.push(<Ink key="mouth" d={wobble([[HX - 6, my], [HX, my + f.smile * 1.4], [HX + 6, my]], r, 0.2)} w={0.9} />);
-    if (f.species === "orc") out.push(<Ink key="tusk" d={wobble([[HX - 5, my + 1], [HX - 4.5, my - 4], [HX - 3, my + 1]], r, 0.1) + " " + wobble([[HX + 3, my + 1], [HX + 4.5, my - 4], [HX + 5, my + 1]], r, 0.1)} w={0.8} />);
+    if (!fine && f.beard !== "long" && f.beard !== "braided") out.push(<Ink key="mouth" d={wobble([[HX - 6, my], [HX, my + f.smile * 1.4], [HX + 6, my]], r, 0.2)} w={0.9} />);
+    if (!fine && f.species === "orc") out.push(<Ink key="tusk" d={wobble([[HX - 5, my + 1], [HX - 4.5, my - 4], [HX - 3, my + 1]], r, 0.1) + " " + wobble([[HX + 3, my + 1], [HX + 4.5, my - 4], [HX + 5, my + 1]], r, 0.1)} w={0.8} />);
   }
 
   // gölge (ışık soldan)
@@ -219,7 +241,19 @@ function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
     const y = hy - 3 + Math.sin(a) * ry * 0.92;
     shade.push(wobble([[x - 4, y + 2], [x - 0.5, y - 1.5]], r, 0.15));
   }
-  out.push(<Shade key="fs" d={shade.join(" ")} o={0.45} />);
+  if (fine) {
+    const top = hy - ry - 4;
+    const h = ry * 2 + 8;
+    out.push(
+      <Clip key="fsh" d={faceShape}>
+        <Shade d={hatch(HX + rx * 0.38, top, rx * 0.7, h, r, { gap: 1.7, angle: 62, amp: 0.25 })} o={0.32} w={0.4} />
+        <Shade d={hatch(HX + rx * 0.68, top, rx * 0.4, h, r, { gap: 1.9, angle: -30, amp: 0.25 })} o={0.3} w={0.4} />
+        <Shade d={hatch(HX - rx * 0.2, hy + ry * 0.62, rx * 1.3, ry * 0.5, r, { gap: 1.8, angle: 55, amp: 0.2 })} o={0.25} w={0.4} />
+        <Shade d={hatch(HX - rx, hy - ry - 4, rx * 2, ry * 0.42, r, { gap: 1.8, angle: 50, amp: 0.2 })} o={0.18} w={0.4} />
+      </Clip>,
+    );
+    if (f.species !== "dragonborn") out.push(<Shade key="cheek" d={wobble([[HX + ex + 1, ey + 7], [HX + rx * 0.72, ey + 9], [HX + rx * 0.8, ey + 4]], r, 0.15) + " " + wobble([[HX - 4, hy + ry * 0.83], [HX, hy + ry * 0.87], [HX + 4, hy + ry * 0.83]], r, 0.1)} o={0.45} w={0.5} />);
+  } else out.push(<Shade key="fs" d={shade.join(" ")} o={0.45} />);
 
   // yaş, izler, aksesuarlar
   const extra: string[] = [];
@@ -241,6 +275,84 @@ function Face({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
     out.push(<Ink key="strap" d={wobble([[HX - rx, hy - 8], [HX + ex - 4, ey - 3]], r, 0.2) + " " + wobble([[HX + ex + 4, ey - 2], [HX + rx, ey + 2]], r, 0.2)} w={0.8} />);
   }
   return <>{out}</>;
+}
+
+/** Özenli gözler: üst kapak, kırışık, iris + renk, gözbebeği, parlama, kirpik ve kıl kıl kaşlar. */
+function FineEyes({ f, r, ex, ey }: { f: PortraitFeatures; r: Rng; ex: number; ey: number }) {
+  const heavy = f.species === "orc" || f.species === "goliath" || f.species === "dwarf";
+  const slit = f.species === "dragonborn" || f.species === "tiefling";
+  const out: React.ReactNode[] = [];
+  const lids: string[] = [];
+  const soft: string[] = [];
+  for (const dir of [-1, 1] as const) {
+    const x = HX + dir * ex;
+    const tilt = f.brow * 0.8 * dir;
+    const by = ey - 6.2 + (heavy ? 1 : 0);
+    // kaş: kıl kıl kısa darbeler
+    for (let i = 0; i < 9; i++) {
+      const t = i / 8;
+      const bx = x - 4.8 + t * 9.6;
+      const yy = by + tilt * (1 - 2 * t) - Math.sin(t * Math.PI) * 1.3;
+      soft.push(wobble([[bx - dir * 0.3, yy + 0.9], [bx + 1.3, yy - 0.5]], r, 0.05));
+    }
+    lids.push(wobble([[x - 4.6, by + tilt + 0.2], [x, by - 1.3 - Math.abs(tilt) * 0.2], [x + 4.6, by - tilt + 0.2]], r, 0.1));
+    if (f.eyepatch && dir === 1) continue;
+    // üst kapak (kalın), kapak kıvrımı, alt kapak (ince)
+    lids.push(wobble([[x - 4.4, ey + 0.3], [x - 2, ey - 2.3], [x + 1.5, ey - 2.5], [x + 4.4, ey - 0.1]], r, 0.08));
+    soft.push(wobble([[x - 3.6, ey - 2.4], [x, ey - 3.9], [x + 3.8, ey - 2.3]], r, 0.08));
+    soft.push(wobble([[x - 3.6, ey + 0.9], [x, ey + 2], [x + 3.6, ey + 0.7]], r, 0.08));
+    // dış köşede kirpik
+    const cx0 = x + dir * 4.2;
+    soft.push(wobble([[cx0, ey - 0.3], [cx0 + dir * 1.6, ey - 1.5]], r, 0.03), wobble([[cx0 - dir * 1.2, ey - 1.6], [cx0 - dir * 0.2, ey - 3]], r, 0.03));
+    // iris
+    if (f.eyeColor) out.push(<Wash key={`w${dir}`} cx={x} cy={ey - 0.3} r={2.2} color={f.eyeColor} o={0.95} />);
+    out.push(<circle key={`ir${dir}`} cx={x} cy={ey - 0.3} r={2} fill="none" stroke="#2b241c" strokeWidth={0.5} strokeOpacity={0.8} />);
+    if (slit) out.push(<path key={`p${dir}`} d={`M${x} ${ey - 2} L${x} ${ey + 1.4}`} stroke="#2b241c" strokeWidth={0.9} strokeLinecap="round" />);
+    else out.push(<circle key={`p${dir}`} cx={x} cy={ey - 0.3} r={0.95} fill="#2b241c" />);
+    out.push(<Highlight key={`h${dir}`} cx={x - 0.7} cy={ey - 1.1} r={0.45} />);
+  }
+  return (
+    <>
+      {out}
+      <Ink d={lids.join(" ")} w={heavy ? 1.3 : 1.05} o={0.9} />
+      <Shade d={soft.join(" ")} w={0.5} o={0.7} />
+    </>
+  );
+}
+
+/** Özenli burun (sırt gölgesi, uç, kanatlar) ve dudaklar. */
+function FineNoseMouth({ f, r, ey, hy, big }: { f: PortraitFeatures; r: Rng; ey: number; hy: number; big: boolean }) {
+  const ny = hy + (big ? 10 : 9.5);
+  const w = big ? 4.2 : 3.2;
+  const my = hy + 15 + (big ? 1 : 0);
+  const covered = f.beard === "long" || f.beard === "braided";
+  const ink: string[] = [
+    // uç ve kanatlar
+    wobble([[HX - w, ny - 0.5], [HX - w - 0.6, ny + 1.2], [HX - w + 1.4, ny + 1.8]], r, 0.05),
+    wobble([[HX + w, ny - 0.5], [HX + w + 0.6, ny + 1.2], [HX + w - 1.4, ny + 1.8]], r, 0.05),
+    wobble([[HX - 1.4, ny + 1.9], [HX, ny + 2.4], [HX + 1.4, ny + 1.9]], r, 0.05),
+  ];
+  const soft: string[] = [
+    // burun sırtı (gölge tarafı) ve uç altı gölgesi
+    wobble([[HX + 1.6, ey - 1], [HX + 2.2, ny - 3], [HX + w - 0.5, ny - 0.8]], r, 0.1),
+    ...Array.from({ length: 4 }, (_, i) => wobble([[HX + 0.5 + i * 0.9, ny + 2.7], [HX + 1.5 + i * 0.9, ny + 1.5]], r, 0.03)),
+  ];
+  if (!covered) {
+    const sm = f.smile * 1.2;
+    ink.push(wobble([[HX - 6, my - sm * 0.4], [HX - 2.5, my + 0.2], [HX, my - 0.3], [HX + 2.5, my + 0.2], [HX + 6, my - sm * 0.4]], r, 0.08));
+    soft.push(
+      wobble([[HX - 4, my - 0.8], [HX - 1.5, my - 2], [HX, my - 1.4], [HX + 1.5, my - 2], [HX + 4, my - 0.8]], r, 0.06),
+      wobble([[HX - 3, my + 2.6], [HX, my + 3.3], [HX + 3, my + 2.6]], r, 0.06),
+      ...Array.from({ length: 4 }, (_, i) => wobble([[HX - 1.5 + i * 1.2, my + 4.6], [HX - 0.6 + i * 1.2, my + 3.6]], r, 0.03)),
+    );
+    if (f.species === "orc") ink.push(wobble([[HX - 5, my + 0.5], [HX - 4.6, my - 4.5], [HX - 3, my + 0.5]], r, 0.05), wobble([[HX + 3, my + 0.5], [HX + 4.6, my - 4.5], [HX + 5, my + 0.5]], r, 0.05));
+  }
+  return (
+    <>
+      <Ink d={ink.join(" ")} w={0.85} o={0.85} />
+      <Shade d={soft.join(" ")} w={0.5} o={0.6} />
+    </>
+  );
 }
 
 function Beard({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; ry: number; hy: number }) {
@@ -308,7 +420,7 @@ function Hood({ f, r, rx, ry, hy }: { f: PortraitFeatures; r: Rng; rx: number; r
   );
 }
 
-export function CharacterDrawing({ features }: { features: PortraitFeatures }) {
+export function CharacterDrawing({ features, detail = false }: { features: PortraitFeatures; detail?: boolean }) {
   const f = features;
   const { rx, ry, hy } = headSize(f);
   const r = rng(f.seed);
@@ -320,8 +432,8 @@ export function CharacterDrawing({ features }: { features: PortraitFeatures }) {
       <HairBack f={f} r={r} rx={rx} ry={ry} hy={hy} />
       <Body f={f} r={r} hy={hy} ry={ry} />
       <Hood f={f} r={r} rx={rx} ry={ry} hy={hy} />
-      <Face f={f} r={r} rx={rx} ry={ry} hy={hy} />
-      <HairFront f={f} r={r} rx={rx} ry={ry} hy={hy} />
+      <Face f={f} r={r} rx={rx} ry={ry} hy={hy} fine={detail} />
+      <HairFront f={f} r={r} rx={rx} ry={ry} hy={hy} fine={detail} />
       <Beard f={f} r={r} rx={rx} ry={ry} hy={hy} />
       <HeadTop f={f} r={r} rx={rx} ry={ry} hy={hy} />
     </>
@@ -329,11 +441,11 @@ export function CharacterDrawing({ features }: { features: PortraitFeatures }) {
 }
 
 /** Karakter portresi. size yalnızca CSS sınıfıyla verilir (ör. "w-24"). */
-export function CharacterSketch({ character, className, title }: { character: PortraitInput; className?: string; title?: string }) {
+export function CharacterSketch({ character, className, title, detail = false }: { character: PortraitInput; className?: string; title?: string; /** Profil ve oyun içi büyük portre için daha özenli çizim */ detail?: boolean }) {
   const f = useMemo(() => portraitFeatures(character), [character]);
   return (
-    <SketchSvg width={W} height={H} label={title ?? `${character.name} — karakter eskizi`} className={className}>
-      <CharacterDrawing features={f} />
+    <SketchSvg width={W} height={H} label={title ?? `${character.name} — karakter eskizi`} className={className} view={detail ? ZOOM : undefined}>
+      <CharacterDrawing features={f} detail={detail} />
     </SketchSvg>
   );
 }

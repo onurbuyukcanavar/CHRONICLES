@@ -2,7 +2,10 @@
 // Hazır macera (oyun kitabı) ekranı — AI gerektirmez. Seçimler ve savaş eylemleri sunucuya gider,
 // zarları ve sonuçları oyun motoru belirler; yanıt güncel görünümdür.
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Crosshair, Dices, Footprints, FlaskConical, ScrollText, Sparkles, Swords, Trophy } from "lucide-react";
+import { BookOpen, Crosshair, Dices, Footprints, FlaskConical, IdCard, ScrollText, Sparkles, Swords } from "lucide-react";
+import { SCENE_SKETCHES, type SceneSketchKey } from "@/content/sketches";
+import { SketchSvg } from "@/components/sketch/SketchFrame";
+import { SCENE_H, SCENE_W, SceneDrawing } from "@/components/sketch/scenes";
 import { Badge, Button, ButtonLink, Field, Panel, Select, cx } from "@/components/ui";
 import type { GamebookView } from "@/server/gamebook/service";
 import type { Volumes } from "@/audio/ambience";
@@ -16,9 +19,49 @@ type Action =
   | { type: "flee" };
 
 const ENDING_TONE = { victory: "border-emerald/50", defeat: "border-bordo-bright/50", neutral: "border-line" } as const;
+const ENDING_LABEL = { victory: "Zafer", defeat: "Yenilgi", neutral: "Belirsiz son" } as const;
+const ENDING_LINE = {
+  victory: "Hikâye burada iyi bir yerde kapanıyor. Kazandığın XP, altın ve eşyalar karakterinde kalır.",
+  defeat: "Bu kez şans senden yana değildi. Karakterin yaşıyor; dinlenip yeni bir maceraya çıkabilir.",
+  neutral: "Hikâye yarım kaldı. Belki bir gün geri dönersin. Kazandıkların karakterinde kalır.",
+} as const;
+
+/** Maceranın sonunda büyük eskizli kapanış sayfası. */
+function EndingScreen({ ending, sketch, character }: { ending: NonNullable<GamebookView["gamebook"]["ending"]>; sketch: SceneSketchKey | null; character: GamebookView["character"] }) {
+  const k = ending.kind;
+  return (
+    <Panel ornate className={cx("overflow-hidden p-0 text-center page-turn", ENDING_TONE[k])}>
+      {sketch && (
+        <div className="sketch-draw border-b border-line">
+          <SketchSvg width={SCENE_W} height={SCENE_H} label={SCENE_SKETCHES[sketch]} className={cx("block h-auto w-full", k === "defeat" && "grayscale-[0.5]")}>
+            <SceneDrawing name={sketch} />
+          </SketchSvg>
+        </div>
+      )}
+      <div className="p-6">
+        <p className={cx("font-display text-xs uppercase tracking-[0.3em]", k === "victory" ? "text-gold" : k === "defeat" ? "text-bordo-bright" : "text-text-faint")}>{ENDING_LABEL[k]}</p>
+        <p className="font-display text-gilded mt-1 text-3xl font-semibold">{ending.title}</p>
+        <p className="mx-auto mt-2 max-w-md text-sm text-text-muted">{ENDING_LINE[k]}</p>
+        {character && (
+          <p className="mt-3 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-text-faint">
+            <span>{character.name}</span><span>Seviye {character.level}</span><span>{character.xp} XP</span><span>{character.gp} altın</span>
+          </p>
+        )}
+        <div className="mt-5 flex flex-wrap justify-center gap-2">
+          {character && <ButtonLink href={`/journal?character=${character.id}`} variant="secondary"><ScrollText size={14} /> Günlüğü oku</ButtonLink>}
+          {character && <ButtonLink href={`/characters/${character.id}/kart`} variant="secondary"><IdCard size={14} /> Karakter kartı</ButtonLink>}
+          <ButtonLink href="/adventure"><BookOpen size={14} /> Yeni maceraya başla</ButtonLink>
+        </div>
+      </div>
+    </Panel>
+  );
+}
 
 export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volumes: Volumes }) {
   const [view, setView] = useState(initial);
+  // Sayfa açıldığında var olan kayıtlar "eski" sayılır; yeni gelenler sayfa çevirme ve eskiz çizme efektiyle belirir.
+  // Yeni başlamış bir macerada ilk sahne de efektle açılır.
+  const [seenIds] = useState(() => new Set(initial.transcript.length <= 3 ? [] : initial.transcript.map((t) => t.id)));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<string>("");
@@ -79,7 +122,7 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
 
         <Panel ornate className="p-4 sm:p-6">
           <ol className="space-y-5" aria-live="polite">
-            {view.transcript.map((t) => <Entry key={t.id} entry={t} />)}
+            {view.transcript.map((t) => <Entry key={t.id} entry={t} fresh={!seenIds.has(t.id)} />)}
           </ol>
           {error && <p role="alert" className="mt-4 rounded-md border border-bordo-bright/50 bg-bordo/30 p-3 text-sm text-parchment">{error}</p>}
           <div ref={bottomRef} />
@@ -87,15 +130,7 @@ export function GamebookPlay({ initial, volumes }: { initial: GamebookView; volu
 
         <div className="mt-4">
           {gb.ending ? (
-            <Panel className={cx("p-5 text-center animate-rise", ENDING_TONE[gb.ending.kind])}>
-              <Trophy className={cx("mx-auto", gb.ending.kind === "victory" ? "text-gold" : "text-text-faint")} />
-              <p className="font-display mt-2 text-xl text-parchment">{gb.ending.title}</p>
-              <p className="mt-1 text-sm text-text-muted">Macera sona erdi. Kazandığın XP, altın ve eşyalar karakterinde kalır.</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2">
-                {c && <ButtonLink href={`/journal?character=${c.id}`} variant="secondary"><ScrollText size={14} /> Günlüğü oku</ButtonLink>}
-                <ButtonLink href="/adventure"><BookOpen size={14} /> Yeni maceraya başla</ButtonLink>
-              </div>
-            </Panel>
+            <EndingScreen ending={gb.ending} sketch={gb.endingSketch} character={c} />
           ) : ca ? (
             <Panel className="border-bordo-bright/40 p-4">
               <p className="font-display mb-3 flex items-center gap-2 text-sm uppercase tracking-widest text-bordo-bright"><Swords size={14} /> Savaş — {ca.yourTurn ? "senin sıran" : "düşmanın sırası"}</p>

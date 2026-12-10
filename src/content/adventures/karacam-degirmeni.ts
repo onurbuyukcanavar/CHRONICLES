@@ -389,6 +389,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "esir",
+      illustration: "karacam-esir",
       title: "Ambar",
       location: "Değirmenin ambarı",
       place: "degirmen",
@@ -465,6 +466,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "mahzen-kapisi",
+      illustration: "karacam-mahzen",
       title: "Mezar Basamakları",
       location: "Değirmenin altındaki dar merdiven",
       place: "kemik-mahzeni", visibility: "poor", sound: "crypt",
@@ -583,7 +585,7 @@ export const KARACAM_DEGIRMENI: AdventureModule = {
     },
     {
       id: "zafer",
-      illustration: "karacam-safak",
+      illustration: "karacam-veda",
       title: "Şafakta Dönüş",
       location: "Karaçam köyü",
       place: "karacam-koyu",

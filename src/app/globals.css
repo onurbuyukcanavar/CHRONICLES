@@ -100,6 +100,20 @@ body {
   }
 }
 
+/* Eskizin yeni sahnede "çiziliyormuş" gibi belirmesi: kalem darbeleri sırayla çizilir, tarama ve renk sonra gelir */
+.sketch-draw .sk-ink { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sk-stroke 1.9s cubic-bezier(0.45, 0.1, 0.3, 1) forwards; }
+.sketch-draw .sk-shade { stroke-dasharray: 1; stroke-dashoffset: 1; animation: sk-stroke 1.4s 0.8s ease-out forwards; }
+.sketch-draw .sk-fill, .sketch-draw .sk-wash { opacity: 0; animation: sk-appear 1.1s 1.3s ease-out forwards; }
+@keyframes sk-stroke { to { stroke-dashoffset: 0; } }
+@keyframes sk-appear { to { opacity: 1; } }
+
+/* Yeni anlatım: hafif sayfa çevirme */
+.page-turn { transform-origin: left center; animation: page-turn 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+@keyframes page-turn {
+  from { opacity: 0; transform: perspective(900px) rotateY(-14deg) translateX(12px); }
+  to { opacity: 1; transform: none; }
+}
+
 /* Kullanıcı tercihleri (Ayarlar → Arayüz) */
 [data-reduce-motion="true"] *, [data-reduce-motion="true"] *::before, [data-reduce-motion="true"] *::after {
   animation-duration: 0.01ms !important;
@@ -119,7 +133,9 @@ body {
   [role="tablist"], [role="status"], button[aria-label="Menüyü aç"] { display: none !important; }
   /* Sekmeler yazdırmada tek tek görünür olsun diye tüm sekme panelleri açılır */
   [role="tabpanel"][hidden] { display: block !important; }
-  .animate-rise, .animate-fade-in { animation: none !important; }
+  .animate-rise, .animate-fade-in, .page-turn { animation: none !important; }
+  .sketch-draw .sk-ink, .sketch-draw .sk-shade { stroke-dasharray: none !important; animation: none !important; }
+  .sketch-draw .sk-fill, .sketch-draw .sk-wash { opacity: 1 !important; animation: none !important; }
 }
 
 @layer components {

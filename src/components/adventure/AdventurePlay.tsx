@@ -21,6 +21,9 @@ const MODE: Record<string, string> = { advantage: "Avantajlı", disadvantage: "D
 
 export function AdventurePlay({ initial, aiReady, volumes }: { initial: AdventureView; aiReady: boolean; volumes: Volumes }) {
   const [view, setView] = useState(initial);
+  // Sayfa açıldığında var olan kayıtlar "eski" sayılır; yeni gelenler sayfa çevirme ve eskiz çizme efektiyle belirir.
+  // Yeni başlamış bir macerada ilk sahne de efektle açılır.
+  const [seenIds] = useState(() => new Set(initial.transcript.length <= 3 ? [] : initial.transcript.map((t) => t.id)));
   const [live, setLive] = useState<{ text: string; events: PublicEvent[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [input, setInput] = useState("");
@@ -128,7 +131,7 @@ export function AdventurePlay({ initial, aiReady, volumes }: { initial: Adventur
 
         <Panel ornate className="p-4 sm:p-6">
           <ol className="space-y-5" aria-live="polite">
-            {view.transcript.map((t) => <Entry key={t.id} entry={t} />)}
+            {view.transcript.map((t) => <Entry key={t.id} entry={t} fresh={!seenIds.has(t.id)} />)}
             {live && (
               <li className="space-y-3">
                 {live.events.map((ev, i) => <EventCard key={i} event={ev} />)}

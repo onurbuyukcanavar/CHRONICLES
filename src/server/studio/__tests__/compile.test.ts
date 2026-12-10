@@ -7,7 +7,7 @@ const scene = (id: string, over: Record<string, unknown> = {}) => ({
   id, campaignId: "c1", locationId: null, name: id.toUpperCase(), description: `${id} metni`, isStart: false,
   environmentType: null, timeOfDay: null, weather: null, temperature: null, lightLevel: null, mood: null, visibility: null, audioProfileId: null,
   visualTheme: null, backgroundAssetId: null, illustrationAssetId: null, camera: null, layout: null, possibleEvents: null, playerOptions: null,
-  triggers: null, successConditions: null, failureConditions: null, dmNotes: "SIR", hiddenInfo: null, soundKey: null, onEnter: null,
+  triggers: null, successConditions: null, failureConditions: null, dmNotes: "SIR", hiddenInfo: null, soundKey: null, sketchKey: null, onEnter: null,
   endingKind: null, endingTitle: null, nodeX: null, nodeY: null, createdAt: new Date(), location: null, choices: [], objects: [], ...over,
 });
 const outcome = (kind: string, toSceneId: string | null, extra: Record<string, unknown> = {}) => ({ id: `o-${kind}-${toSceneId}`, choiceId: "x", kind, text: null, effects: null, toSceneId, ...extra });
@@ -24,7 +24,7 @@ function fixture(): LoadedCampaign {
     quests: [{ id: "q1", campaignId: "c1", parentQuestId: null, giverNpcId: null, name: "Mektup", summary: null, description: null, kind: "main", rewards: null, xpReward: 50, isHidden: false, unlockCondition: null, objectives: [{ id: "ob1", questId: "q1", order: 0, description: "Mektubu bul", isOptional: false, isHidden: false, completion: null }] }],
     scenes: [
       scene("han", {
-        isStart: true, mood: "festive", lightLevel: "dim", timeOfDay: "night", soundKey: "tavern",
+        isStart: true, mood: "festive", lightLevel: "dim", timeOfDay: "night", soundKey: "tavern", sketchKey: "genel-han",
         onEnter: [{ type: "quest", quest: "q1", status: "active" }],
         triggers: [{ id: "t1", requires: { flag: objectFoundFlag("ob-mektup") }, text: "Mektup!", effects: [{ type: "objective", quest: "q1", objective: "ob1" }] }],
         objects: [
@@ -41,12 +41,19 @@ function fixture(): LoadedCampaign {
           choice("savas", { kind: "combat", encounter: { monsters: [{ monster: { key: "wolf" }, count: 2 }] }, outcomes: [outcome("victory", "son"), outcome("flee", "han")] }),
         ],
       }),
-      scene("son", { endingKind: "victory", endingTitle: "Mektup bulundu" }),
+      scene("son", { endingKind: "victory", endingTitle: "Mektup bulundu", sketchKey: "uydurma-eskiz" }),
     ],
   } as unknown as LoadedCampaign;
 }
 
 describe("kampanya derleyicisi", () => {
+  it("DM'in seçtiği eskizi sahneye taşır, katalog dışı anahtarı yok sayar", () => {
+    const mod = compileCampaign(fixture());
+    expect(mod.scenes.find((s) => s.id === "han")!.illustration).toBe("genel-han");
+    expect(mod.scenes.find((s) => s.id === "son")!.illustration).toBeUndefined();
+    expect(mod.scenes.find((s) => s.id === "orman")!.illustration).toBeUndefined();
+  });
+
   it("geçerli bir oyun kitabı modülü üretir", () => {
     const mod = compileCampaign(fixture());
     expect(validateModule(mod)).toEqual([]);

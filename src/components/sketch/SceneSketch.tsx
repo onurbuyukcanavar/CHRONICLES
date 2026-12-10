@@ -7,7 +7,7 @@ import { cx } from "@/components/ui";
 import { SketchSvg } from "./SketchFrame";
 import { SceneDrawing, SCENE_H, SCENE_W } from "./scenes";
 
-export function SceneSketch({ name, className }: { name: SceneSketchKey; className?: string }) {
+export function SceneSketch({ name, className, draw = false }: { name: SceneSketchKey; className?: string; /** Yeni sahnede eskiz çiziliyormuş gibi belirir */ draw?: boolean }) {
   const [open, setOpen] = useState(false);
   const caption = SCENE_SKETCHES[name];
 
@@ -19,7 +19,7 @@ export function SceneSketch({ name, className }: { name: SceneSketchKey; classNa
   }, [open]);
 
   return (
-    <figure className={cx("animate-rise", className)}>
+    <figure className={cx(draw ? "sketch-draw" : "animate-rise", className)}>
       <button
         type="button"
         onClick={() => setOpen(true)}

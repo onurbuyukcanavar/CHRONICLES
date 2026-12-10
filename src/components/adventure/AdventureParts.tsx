@@ -1,6 +1,7 @@
 "use client";
 // AI DM ve Hazır Macera ekranlarının ortak parçaları: anlatım kayıtları, olay kartları ve yan panel.
 import { SceneSketch } from "@/components/sketch/SceneSketch";
+import { CharacterSketch } from "@/components/sketch/CharacterSketch";
 import Link from "next/link";
 import { useMemo } from "react";
 import { CheckCircle2, Circle, Dices, Flame, Heart, ScrollText, Shield, Skull, Sparkles, Swords, Users } from "lucide-react";
@@ -13,7 +14,8 @@ import type { PublicEvent } from "@/ai/loop";
 import { Narration } from "./Narration";
 
 
-export function Entry({ entry }: { entry: TranscriptEntry }) {
+/** fresh: bu oturumda yeni gelen kayıt (sayfa çevirme ve eskiz çizme efekti yalnızca onlara uygulanır). */
+export function Entry({ entry, fresh = false }: { entry: TranscriptEntry; fresh?: boolean }) {
   if (entry.type === "player") {
     return (
       <li className="ml-auto max-w-[85%] rounded-lg border border-line bg-surface-2/70 px-4 py-2.5 text-sm text-parchment">
@@ -25,13 +27,13 @@ export function Entry({ entry }: { entry: TranscriptEntry }) {
   if (entry.type === "event" && entry.event) return <li><EventCard event={entry.event} /></li>;
   if (entry.illustration) {
     return (
-      <li className="flow-root">
-        <SceneSketch name={entry.illustration} className="mb-3 sm:float-right sm:mb-2 sm:ml-5 sm:w-64" />
+      <li className={cx("flow-root", fresh && "page-turn")}>
+        <SceneSketch name={entry.illustration} draw={fresh} className="mb-3 sm:float-right sm:mb-2 sm:ml-5 sm:w-64" />
         <Narration text={entry.text ?? ""} />
       </li>
     );
   }
-  return <li><Narration text={entry.text ?? ""} /></li>;
+  return <li className={fresh ? "page-turn" : undefined}><Narration text={entry.text ?? ""} /></li>;
 }
 
 export function EventCard({ event }: { event: PublicEvent }) {
@@ -71,11 +73,19 @@ export function AdventureSidebar({ view, volumes }: { view: AdventureView; volum
       {c && (
         <Panel className="p-4">
           <PanelTitle icon={<Heart size={14} />} action={<Link href={`/characters/${c.id}`} className="text-xs text-gold hover:text-gold-bright">Sayfa →</Link>}>{c.name}</PanelTitle>
-          <div className="flex items-baseline justify-between text-sm">
-            <span className="text-text-muted">Can Puanı</span>
-            <span className="font-display text-parchment">{c.currentHp}/{c.maxHp}{c.tempHp ? <span className="text-arcane"> +{c.tempHp}</span> : null}</span>
+          <div className="flex items-center gap-3">
+            <div className={cx("w-20 shrink-0 overflow-hidden rounded-lg border shadow-lg transition-[filter] duration-700", c.currentHp === 0 ? "border-bordo-bright/60 grayscale" : c.currentHp <= c.maxHp / 4 ? "border-ember/60" : "border-gold-dim/50")}>
+              <CharacterSketch character={{ ...c.portrait, name: c.name, classKey: c.classKey }} detail className="block h-auto w-full" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between text-sm">
+                <span className="text-text-muted">Can Puanı</span>
+                <span className="font-display text-parchment">{c.currentHp}/{c.maxHp}{c.tempHp ? <span className="text-arcane"> +{c.tempHp}</span> : null}</span>
+              </div>
+              <Meter value={c.currentHp} max={c.maxHp} tone={c.currentHp <= c.maxHp / 4 ? "ember" : "emerald"} className="mt-1" />
+              <p className="mt-1.5 text-[11px] text-text-faint">{c.currentHp === 0 ? "Bilinçsiz" : c.currentHp <= c.maxHp / 4 ? "Ağır yaralı" : c.currentHp < c.maxHp ? "Yaralı" : "Sağlıklı"}</p>
+            </div>
           </div>
-          <Meter value={c.currentHp} max={c.maxHp} tone={c.currentHp <= c.maxHp / 4 ? "ember" : "emerald"} className="mt-1" />
           {c.currentHp === 0 && (
             <p className="mt-2 flex items-center gap-1.5 text-xs text-ember"><Skull size={12} /> Ölüm kurtarmaları: {c.deathSaveSuccesses} ✓ / {c.deathSaveFailures} ✗</p>
           )}

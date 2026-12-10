@@ -620,6 +620,7 @@ model Scene {
   dmNotes         String? // yalnızca DM
   hiddenInfo      String? // yalnızca DM
   soundKey        String? // hazır ses profili (yoksa atmosferden türetilir)
+  sketchKey       String? // kodla çizilen sahne eskizi (src/content/sketches.ts)
   onEnter         Json? // sahneye ilk girişte uygulanan etkiler (motor Effect[])
   endingKind      String? // victory | defeat | neutral → bitiş sahnesi
   endingTitle     String?

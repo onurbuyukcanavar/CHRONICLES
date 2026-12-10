@@ -252,3 +252,13 @@ gösterir ve katalog dışı anahtarlar (`isSceneSketch`) istemciye ulaşmaz. Es
 Karakter eskizi görünüş alanlarındaki Türkçe anahtar sözcüklerden (`src/lib/portrait.ts`) çıkarılır; tür ve sınıf
 varsayılanları tamamlar. Tohum karakter adından gelir, sihirbazdaki önizleme ile kaydedilen karakter aynı görünür.
 Veritabanında görsel saklanmaz; görünüş alanı değişince eskiz kendiliğinden güncellenir.
+
+### 40. Eskizlerin yaygınlaşması: portre, bestiyer, stüdyo, kart ve son ekranı
+ADR 39'daki kodla çizim yaklaşımı genişletildi. Karakter portresinin iki düzeyi var: küçük listelerde sade çizim,
+profil, sihirbaz ve oyun içi kenar çubuğunda yakın kadrajlı "özenli" çizim (iris, kaş kılları, dudak, kırpılmış çapraz
+tarama gölgesi). Canavar eskizleri SRD anahtarına göre, kendi canavarlarında türe göre seçilir; oyuncunun yalnızca
+duyduğu canavarın eskizi soluk gösterilir ve hiçbir yeni bilgi açılmaz. DM sahneye katalogdan eskiz seçebilir: seçim
+`Scene.sketchKey` sütununda (migration `1_scene_sketch`) saklanır, şema sabit listeyle doğrular, derleyici katalog dışı
+değeri yok sayar; serbest URL ya da dosya kabul edilmez. Karakter kartı tek bir SVG'dir; PNG dönüşümü tarayıcıda
+canvas ile yapılır, sunucuya görüntü gönderilmez. Yeni sahne efektleri (sayfa çevirme, eskizin çizilmesi) yalnızca o
+oturumda gelen kayıtlara uygulanır, azaltılmış hareket tercihinde ve yazdırmada kapanır.

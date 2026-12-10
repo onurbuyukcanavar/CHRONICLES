@@ -363,7 +363,7 @@ function BasicsStep({ draft, set }: StepProps) {
       <StepTitle title="Kimsin, yolcu?">Karakterinin adı ve görünüşü. Ad dışındaki alanlar isteğe bağlıdır; sonra da düzenleyebilirsin.</StepTitle>
       <div className="flex flex-col gap-5 lg:flex-row-reverse lg:items-start">
         <figure className="mx-auto w-36 shrink-0 lg:sticky lg:top-4">
-          <div className="overflow-hidden rounded-lg border border-gold-dim/50 shadow-lg"><CharacterSketch character={draft} className="block h-auto w-full" /></div>
+          <div className="overflow-hidden rounded-lg border border-gold-dim/50 shadow-lg"><CharacterSketch character={draft} detail className="block h-auto w-full" /></div>
           <figcaption className="mt-1.5 text-center text-[11px] text-text-faint">Saç, göz, ten ve görünüş alanlarını doldurdukça eskiz güncellenir.</figcaption>
         </figure>
       <div className="grid flex-1 gap-4 sm:grid-cols-2">

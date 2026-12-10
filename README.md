@@ -86,6 +86,14 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 - **Karakter eskizi:** Saç, göz, ten, yaş, görünüş ve ayırt edici özellik alanlarından otomatik çizilir (ör. "uzun
   kızıl örgülü saç", "yara izi", "gözlük", "kapüşonlu"). Tür ve sınıf da görünümü etkiler. Sihirbazda canlı önizlenir,
   karakter listesinde ve karakter sayfasında görünür.
+- **Oyun içinde:** kenar çubuğunda can puanının yanında karakter portresi (ağır yaralıyken çerçeve kızarır,
+  bilinçsizken portre solar). Yeni sahne hafif bir sayfa çevirmeyle gelir, eskiz kalemle çiziliyormuş gibi belirir.
+  Macera bitince sonun türüne göre büyük eskizli bir kapanış sayfası açılır.
+- **Bestiyer:** her canavar kartında bir eskiz (kurt, iskelet, zombi, goblin, haydut; kendi canavarlarında türe göre).
+- **DM Stüdyosu:** sahne düzenleyicisinde "Sahne eskizi" bölümünden hazır eskizlerden biri seçilebilir (genel sahneler,
+  son ekranları ve Karaçam Değirmeni çizimleri).
+- **Karakter kartı:** karakter sayfasındaki "Kart" düğmesi portreli tek sayfalık bir kart açar; yazdırılabilir ya da PNG
+  olarak indirilebilir.
 - Tüm çizimler kodla üretilir (SVG); dış görsel ya da AI çağrısı yoktur.
 
 ## Dünyalar, harita ve atmosfer

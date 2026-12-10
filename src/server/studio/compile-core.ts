@@ -1,6 +1,7 @@
 // Kampanya derleyicisinin saf çekirdeği (veritabanı ve sunucu bağımlılığı yok; test edilebilir).
 // DM Stüdyosu kayıtlarını (Scene, SceneChoice, ChoiceOutcome, SceneObject, Encounter, Quest, Npc) hazır macera motorunun
 // AdventureModule biçimine çevirir: kullanıcının kampanyası AI olmadan, aynı kural motoru ve doğrulayıcıyla oynanır.
+import { isSceneSketch } from "@/content/sketches";
 import type { Prisma } from "@prisma/client";
 import { normalizeAtmosphere, SOUND_PROFILES } from "@/engine/atmosphere";
 import { rowToDef } from "@/server/codex/monster-row";
@@ -115,6 +116,7 @@ export function compileCampaign(c: LoadedCampaign): AdventureModule {
       ...(s.temperature ? { temperature: a.temperature } : {}),
       ...(s.visibility ? { visibility: a.visibility } : {}),
       ...(s.soundKey && SOUND_PROFILES[s.soundKey] ? { sound: s.soundKey } : {}),
+      ...(isSceneSketch(s.sketchKey) ? { illustration: s.sketchKey } : {}),
       text: s.description || s.name,
       ...(s.npcs?.length ? { npcs: s.npcs.map((n) => ({ id: n.npc.id, name: n.npc.name })) } : {}),
       ...(asEffects(s.onEnter) ? { onEnter: asEffects(s.onEnter) } : {}),

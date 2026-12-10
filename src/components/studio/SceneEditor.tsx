@@ -1,6 +1,8 @@
 "use client";
 // Sahne düzenleyici: atmosfer, mekân, NPC'ler, nesneler (gizli/etkileşimli), giriş etkileri, koşullu olaylar,
 // oyuncu seçenekleri ve sonuçları (sahne geçişleri), DM notları ve oyuncudan gizli bilgi.
+import { SketchPicker } from "@/components/sketch/SketchPicker";
+import { SCENE_SKETCHES, type SceneSketchKey } from "@/content/sketches";
 import { useState } from "react";
 import { ChevronDown, ChevronUp, EyeOff, Plus, Save, Star, Trash2 } from "lucide-react";
 import { Badge, Button, Field, Input, Select, Textarea, cx } from "@/components/ui";
@@ -50,7 +52,7 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
   const [f, setF] = useState({
     name: scene.name, description: scene.description, locationId: scene.locationId ?? "", isStart: scene.isStart,
     mood: scene.mood ?? "calm", lightLevel: scene.lightLevel ?? "dim", timeOfDay: scene.timeOfDay ?? "noon", weather: scene.weather ?? "", temperature: scene.temperature ?? "",
-    visibility: scene.visibility ?? "", environmentType: scene.environmentType ?? "", soundKey: scene.soundKey ?? "",
+    visibility: scene.visibility ?? "", environmentType: scene.environmentType ?? "", soundKey: scene.soundKey ?? "", sketchKey: scene.sketchKey ?? "",
     possibleEvents: scene.possibleEvents ?? "", successConditions: scene.successConditions ?? "", failureConditions: scene.failureConditions ?? "",
     dmNotes: scene.dmNotes ?? "", hiddenInfo: scene.hiddenInfo ?? "", endingKind: scene.endingKind ?? "", endingTitle: scene.endingTitle ?? "",
   });
@@ -75,7 +77,7 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
       await api(`${base}/scenes/${scene.id}`, "PATCH", {
         name: f.name, description: f.description, locationId: f.locationId || null, isStart: f.isStart || undefined,
         mood: f.mood, lightLevel: f.lightLevel, timeOfDay: f.timeOfDay, weather: f.weather || null, temperature: f.temperature || null, visibility: f.visibility || null,
-        environmentType: f.environmentType || null, soundKey: f.soundKey || null,
+        environmentType: f.environmentType || null, soundKey: f.soundKey || null, sketchKey: f.sketchKey || null,
         possibleEvents: n(f.possibleEvents), successConditions: n(f.successConditions), failureConditions: n(f.failureConditions), dmNotes: n(f.dmNotes), hiddenInfo: n(f.hiddenInfo),
         endingKind: f.endingKind || null, endingTitle: f.endingKind ? n(f.endingTitle) : null,
         npcIds,
@@ -157,6 +159,12 @@ export function SceneEditor({ view, scene, ctx, onDeleted }: { view: StudioView;
           <Field label="Ortam türü"><Select value={f.environmentType} onChange={(e) => set("environmentType", e.target.value)}><option value="">(mekândan)</option>{LOCATION_KINDS.map((k) => <option key={k} value={k}>{LOCATION_KIND_LABELS[k]}</option>)}</Select></Field>
           <Field label="Sesler"><Select value={f.soundKey} onChange={(e) => set("soundKey", e.target.value)}><option value="">(otomatik)</option>{Object.entries(SOUND_PROFILES).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}</Select></Field>
         </div>
+      </details>
+
+      <details className="rounded-md border border-line p-3" open={!!f.sketchKey}>
+        <summary className="cursor-pointer text-sm text-gold">Sahne eskizi {f.sketchKey ? <span className="text-text-faint">· {SCENE_SKETCHES[f.sketchKey as SceneSketchKey]}</span> : <span className="text-text-faint">· yok</span>}</summary>
+        <p className="mt-2 text-xs text-text-faint">Vurucu sahnelerde anlatımın yanında küçük bir kurşun kalem çizim gösterilir. Her sahneye koymak etkisini azaltır.</p>
+        <SketchPicker value={f.sketchKey} onChange={(k) => set("sketchKey", k)} />
       </details>
 
       <details className="rounded-md border border-line p-3">

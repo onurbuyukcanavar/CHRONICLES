@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Backpack, BedDouble, Coffee, Dices, Flame, Heart, HeartCrack, Printer, ScrollText, Shield, Sparkles, Star, Swords, Trash2, TrendingUp, Wand2, Zap,
+  Backpack, BedDouble, Coffee, Dices, Flame, Heart, HeartCrack, IdCard, Printer, ScrollText, Shield, Sparkles, Star, Swords, Trash2, TrendingUp, Wand2, Zap,
 } from "lucide-react";
 import clsx from "clsx";
 import type { DiceRoll, Item, Spell } from "@prisma/client";
@@ -17,7 +17,7 @@ import { BACKGROUNDS } from "@/content/srd/backgrounds";
 import { ITEM_CATEGORY_LABELS, MASTERY_PROPERTIES, WEAPON_PROPERTIES } from "@/content/srd/equipment";
 import { formatModifier } from "@/engine/dice";
 import { levelForXp } from "@/engine/rules";
-import { Badge, Button, Field, Input, Meter, Panel, PanelTitle, Select, Textarea } from "@/components/ui";
+import { Badge, Button, ButtonLink, Field, Input, Meter, Panel, PanelTitle, Select, Textarea } from "@/components/ui";
 import { CharacterSketch } from "@/components/sketch/CharacterSketch";
 
 type Props = {
@@ -95,8 +95,8 @@ export function CharacterSheet({ character: c, sheet, classSpells, catalog, roll
       {/* ─── Başlık ─── */}
       <header className="panel panel-ornate mb-6 p-5 sm:p-6 animate-rise">
         <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="w-24 shrink-0 overflow-hidden rounded-xl border border-gold-dim/60 shadow-[0_0_30px_-10px_rgba(201,164,92,0.6)] print:border-black">
-            <CharacterSketch character={{ ...c, classKey: primary?.classKey }} className="block h-auto w-full" />
+          <div className="w-28 shrink-0 overflow-hidden rounded-xl border border-gold-dim/60 shadow-[0_0_30px_-10px_rgba(201,164,92,0.6)] print:border-black">
+            <CharacterSketch character={{ ...c, classKey: primary?.classKey }} detail className="block h-auto w-full" />
           </div>
           <div className="min-w-[14rem] flex-1">
             <h1 className="font-display text-gilded break-words text-3xl font-semibold">{c.name}</h1>
@@ -117,6 +117,7 @@ export function CharacterSheet({ character: c, sheet, classSpells, catalog, roll
             <XpControl onAdd={(n) => act({ type: "xp", amount: n })} disabled={working} />
             {canLevel && <Button onClick={() => setLevelOpen(true)}><TrendingUp size={16} />Seviye Atla</Button>}
             <Button variant="secondary" onClick={() => window.print()} title="Yazdır veya PDF olarak kaydet" aria-label="Yazdır veya PDF olarak kaydet"><Printer size={16} /></Button>
+            <ButtonLink href={`/characters/${c.id}/kart`} variant="secondary" title="Portreli karakter kartı (yazdır / PNG)"><IdCard size={16} /> Kart</ButtonLink>
           </div>
         </div>
       </header>

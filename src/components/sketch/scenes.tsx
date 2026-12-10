@@ -1,36 +1,16 @@
 "use client";
 // Karaçam Değirmeni'nin vurucu sahneleri için kodla çizilmiş kurşun kalem eskizleri (özgün, telifsiz).
 import { useMemo, type ReactNode } from "react";
-import { ellipse, figure, figureOutline, figureShade, hatch, house, pine, rng, scribbles, strokes, trunk, wheel, wobble, type Pose, type Pt, type Rng } from "@/lib/sketch";
+import { ellipse, hatch, house, pine, rng, scribbles, strokes, trunk, wheel, wobble, type Pt, type Rng } from "@/lib/sketch";
 import type { SceneSketchKey } from "@/content/sketches";
 import { Erase, Fill, Ink, Mask, Shade, Wash } from "./SketchFrame";
+import { DAWN, LAMP, Person, ROT, circle, poly } from "./parts";
+import { MORE_SCENES } from "./scenes-more";
+
+export { wolf };
 
 export const SCENE_W = 400;
 export const SCENE_H = 170;
-
-const LAMP = "#d98a2b";
-const DAWN = "#e0a25a";
-const ROT = "#6f8a4a";
-
-/** Kapalı çokgen yolu (dolgu/örtü için, titremesiz). */
-function poly(pts: readonly Pt[]): string {
-  return "M" + pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join(" L") + " Z";
-}
-
-function circle(cx: number, cy: number, rad: number): string {
-  return `M${cx - rad} ${cy} a${rad} ${rad} 0 1 0 ${rad * 2} 0 a${rad} ${rad} 0 1 0 ${-rad * 2} 0`;
-}
-
-/** Pelerinli insan: arkası kâğıtla örtülür, gölgeli yarısı taranır. */
-function Person({ x, feet, s, r, pose = "stand", hood = false, o = 0.9 }: { x: number; feet: number; s: number; r: Rng; pose?: Pose; hood?: boolean; o?: number }) {
-  return (
-    <>
-      <Mask d={poly(figureOutline(x, feet, s, pose))} />
-      <Shade d={figureShade(x, feet, s, r, pose)} o={0.5} w={0.5} />
-      <Ink d={figure(x, feet, s, r, pose, hood)} w={0.95} o={o} />
-    </>
-  );
-}
 
 /** Profilden kurt (sağa bakar; dir = -1 sola). Ayaklar y = feet çizgisinde. */
 function wolf(x: number, feet: number, s: number, dir: 1 | -1, r: Rng): { body: string; fur: string; eye: Pt; teeth: string } {
@@ -286,6 +266,7 @@ const DRAW: Record<SceneSketchKey, (p: { r: Rng }) => ReactNode> = {
   "karacam-degirmen": Degirmen,
   "karacam-kript": Kript,
   "karacam-safak": Safak,
+  ...MORE_SCENES,
 };
 
 /** Sahne çizimi (yalnızca içerik; çerçeve SketchSvg ile verilir). Aynı anahtar her zaman aynı çizimi verir. */

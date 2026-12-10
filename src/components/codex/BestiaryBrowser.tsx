@@ -1,6 +1,7 @@
 "use client";
 // Bestiary: DM görünümü (tüm SRD + kendi canavarları, tam istatistik) ya da bir kahramanın bildiği kadarı
 // (Duyulmuş → Kısmen biliniyor → Keşfedilmiş). Oyuncu görünümü sunucuda filtrelenir.
+import { MonsterSketch } from "@/components/sketch/MonsterSketch";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { EyeOff, Pencil, Plus, Skull, Sparkles, Trash2 } from "lucide-react";
@@ -90,7 +91,8 @@ function DmList({ monsters, fav, onEdit, onDelete }: { monsters: MonsterDef[]; f
   return (
     <ul className="grid gap-5 lg:grid-cols-2">
       {monsters.map((m) => (
-        <li key={m.key} className="parchment p-5">
+        <li key={m.key} className="parchment flow-root p-5">
+          <MonsterSketch monsterKey={m.key} type={m.type} name={m.name} className="float-right mb-2 ml-4 w-28 rounded border border-[#b89c68] shadow-sm sm:w-32" />
           <div className="flex flex-wrap items-start justify-between gap-2">
             <StatHeader name={m.name} type={m.type} sizeKey={m.size} alignment={m.alignment} />
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -134,7 +136,8 @@ function CharacterList({ characterId, match, fav }: { characterId: string; match
           {views.map((v) => {
             const key = v.level === "discovered" ? v.def.key : v.key;
             return (
-              <li key={key} className="parchment p-5">
+              <li key={key} className="parchment flow-root p-5">
+                <MonsterSketch monsterKey={key} type={v.level === "discovered" ? v.def.type : v.type} name={v.level === "discovered" ? v.def.name : v.name} className={cx("float-right mb-2 ml-4 w-28 rounded border border-[#b89c68] shadow-sm sm:w-32", v.level === "heard" && "opacity-60 blur-[0.6px]")} />
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   {v.level === "discovered" ? <StatHeader name={v.def.name} type={v.def.type} sizeKey={v.def.size} alignment={v.def.alignment} /> : <StatHeader name={v.name} type={v.type} sizeKey={v.size} />}
                   <div className="flex items-center gap-1">

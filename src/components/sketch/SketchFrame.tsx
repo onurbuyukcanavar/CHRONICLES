@@ -18,25 +18,25 @@ function useIds(): Ids {
 /** Çizgi: kalem darbesi. */
 export function Ink({ d, w = 1, o = 0.85 }: { d: string; w?: number; o?: number }) {
   const ids = useIds();
-  return <path d={d} fill="none" stroke={GRAPHITE} strokeWidth={w} strokeOpacity={o} strokeLinecap="round" strokeLinejoin="round" filter={`url(#${ids.pencil})`} />;
+  return <path className="sk-ink" pathLength={1} d={d} fill="none" stroke={GRAPHITE} strokeWidth={w} strokeOpacity={o} strokeLinecap="round" strokeLinejoin="round" filter={`url(#${ids.pencil})`} />;
 }
 
 /** Açık gölge çizgileri (tarama, doku). */
 export function Shade({ d, w = 0.5, o = 0.45 }: { d: string; w?: number; o?: number }) {
   const ids = useIds();
-  return <path d={d} fill="none" stroke={GRAPHITE} strokeWidth={w} strokeOpacity={o} strokeLinecap="round" filter={`url(#${ids.soft})`} />;
+  return <path className="sk-shade" pathLength={1} d={d} fill="none" stroke={GRAPHITE} strokeWidth={w} strokeOpacity={o} strokeLinecap="round" filter={`url(#${ids.soft})`} />;
 }
 
 /** Kapalı bir şekli tarama deseniyle doldurur (koyu bölgeler). */
 export function Fill({ d, dense = false, o = 0.7 }: { d: string; dense?: boolean; o?: number }) {
   const ids = useIds();
-  return <path d={d} fill={`url(#${dense ? ids.hatchDense : ids.hatch})`} fillOpacity={o} stroke="none" filter={`url(#${ids.soft})`} />;
+  return <path className="sk-fill" d={d} fill={`url(#${dense ? ids.hatchDense : ids.hatch})`} fillOpacity={o} stroke="none" filter={`url(#${ids.soft})`} />;
 }
 
 /** Suluboya tuşu: yumuşak, bulanık renk lekesi (ışık, ateş, şafak). */
 export function Wash({ cx, cy, r, color, o = 0.35 }: { cx: number; cy: number; r: number; color: string; o?: number }) {
   const ids = useIds();
-  return <circle cx={cx} cy={cy} r={r} fill={color} fillOpacity={o} filter={`url(#${ids.blur})`} style={{ mixBlendMode: "multiply" }} />;
+  return <circle className="sk-wash" cx={cx} cy={cy} r={r} fill={color} fillOpacity={o} filter={`url(#${ids.blur})`} style={{ mixBlendMode: "multiply" }} />;
 }
 
 /** Silgi: kâğıt rengiyle örter (sis, ön plan nesnesinin arkasını temizleme). */
@@ -50,13 +50,29 @@ export function Mask({ d }: { d: string }) {
   return <path d={d} fill={PAPER} stroke="none" />;
 }
 
-export function SketchSvg({ width, height, label, children, className }: { width: number; height: number; label: string; children?: ReactNode; className?: string }) {
+/** Çocukları verilen şeklin içine kırpar (gölge taramasını bir yüzeye sınırlamak için). */
+export function Clip({ d, children }: { d: string; children: ReactNode }) {
+  const id = "skc" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  return (
+    <>
+      <defs><clipPath id={id}><path d={d} /></clipPath></defs>
+      <g clipPath={`url(#${id})`}>{children}</g>
+    </>
+  );
+}
+
+/** Kâğıt rengi parlama noktası (gözde ışık). */
+export function Highlight({ cx, cy, r }: { cx: number; cy: number; r: number }) {
+  return <circle cx={cx} cy={cy} r={r} fill="#f7f0de" />;
+}
+
+export function SketchSvg({ width, height, label, children, className, view }: { width: number; height: number; label: string; children?: ReactNode; className?: string; /** Yakınlaştırılmış görünüm [x, y, w, h] */ view?: readonly [number, number, number, number] }) {
   const raw = useId().replace(/[^a-zA-Z0-9]/g, "");
   const ids: Ids = {
     pencil: `sk${raw}p`, soft: `sk${raw}s`, hatch: `sk${raw}h`, hatchDense: `sk${raw}hd`, blur: `sk${raw}b`, paper: `sk${raw}pp`, vignette: `sk${raw}v`,
   };
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} className={className} preserveAspectRatio="xMidYMid slice">
+    <svg viewBox={view ? view.join(" ") : `0 0 ${width} ${height}`} role="img" aria-label={label} className={className} preserveAspectRatio="xMidYMid slice">
       <defs>
         <filter id={ids.pencil} x="-5%" y="-5%" width="110%" height="110%">
           <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="wob" />
@@ -90,7 +106,7 @@ export function SketchSvg({ width, height, label, children, className }: { width
       <rect width={width} height={height} fill={PAPER} />
       <rect width={width} height={height} filter={`url(#${ids.paper})`} />
       <SketchCtx.Provider value={ids}>{children}</SketchCtx.Provider>
-      <rect width={width} height={height} fill={`url(#${ids.vignette})`} pointerEvents="none" />
+      <rect x={view?.[0]} y={view?.[1]} width={view?.[2] ?? width} height={view?.[3] ?? height} fill={`url(#${ids.vignette})`} pointerEvents="none" />
     </svg>
   );
 }

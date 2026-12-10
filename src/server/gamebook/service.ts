@@ -5,6 +5,7 @@ import "server-only";
 // Oyun kitabı modunda 0 CP kuralı (ADR-17): kahraman 0 CP'ye düşünce ölüm kurtarması turu oynanmaz.
 // Savaşta: savaş yenilgiyle biter ve sahnenin yenilgi sonucu uygulanır (kahraman 1 CP ile uyanır).
 // Savaş dışında: kahraman bir süre sonra 1 CP ile uyanır. Ağır hasarla anında ölüm ise kalıcıdır.
+import { ENDING_SKETCH, isSceneSketch } from "@/content/sketches";
 import { Prisma } from "@prisma/client";
 import { MODULE_BY_KEY } from "@/content/adventures";
 import { SKILLS, ABILITY_INFO } from "@/content/srd/core";
@@ -530,6 +531,8 @@ export async function gamebookView(userId: string, sessionId: string) {
       combatActions,
       potions,
       ending: state.ending ?? null,
+      /** Son ekranındaki büyük eskiz: bitiş sahnesinin eskizi, yoksa sonun türüne göre genel çizim */
+      endingSketch: state.ending ? (scene.ending && isSceneSketch(scene.illustration) ? scene.illustration : ENDING_SKETCH[state.ending.kind]) : null,
     },
   };
 }
