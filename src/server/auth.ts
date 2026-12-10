@@ -25,7 +25,8 @@ export async function createSession(userId: string) {
   jar.set(COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    // Masaüstü sürümü yalnızca 127.0.0.1 üzerinde düz HTTP ile çalışır (COOKIE_SECURE=0)
+    secure: process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "0",
     path: "/",
     expires: expiresAt,
   });

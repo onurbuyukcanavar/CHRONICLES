@@ -26,6 +26,18 @@ npm run dev                   # http://localhost:3000
 | `npm run db:reset` | Veritabanını sıfırla ve yeniden tohumla |
 | `npm run db:studio` | Prisma Studio |
 
+## Masaüstü sürümü (Windows)
+
+`npm run package:win` → `release/CHRONICLES-Kurulum.zip`. Zip'i aç, **Kur.cmd**'ye çift tıkla: oyun
+`%LOCALAPPDATA%\Programs\CHRONICLES` klasörüne kurulur (yönetici izni gerekmez), masaüstüne ve Başlat menüsüne
+kısayollar eklenir. Paket Node.js çalışma ortamını içerir; ayrıca bir şey kurmak gerekmez.
+
+- Oyun yalnızca bu bilgisayarda (`http://127.0.0.1:3737`) çalışan bir yerel sunucu olarak açılır ve varsayılan
+  tarayıcıda gösterilir; internet gerekmez. Tamamen kapatmak için Başlat → CHRONICLES → *CHRONICLES'ı Kapat*.
+- Kayıtlar `%LOCALAPPDATA%\CHRONICLES\data` içindedir (veritabanı + kuruluma özel gizli anahtar); yeni sürüm
+  kurmak kayıtları silmez. Kaldırırken kayıtların silinip silinmeyeceği ayrıca sorulur.
+- Geliştirme `.env` dosyası pakete girmez; paket betiği bunu ayrıca denetler.
+
 ## Macera modları ve yapay zekâ
 
 Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:

@@ -10,3 +10,6 @@ prisma/*.db-journal
 coverage/
 .DS_Store
 .claude/settings.local.json
+
+# Masaüstü paketi çıktısı
+release/

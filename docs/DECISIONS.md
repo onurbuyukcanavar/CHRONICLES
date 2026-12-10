@@ -223,3 +223,13 @@ hızla dakikalarca sessiz kaldı. Açılıp kapatılabilen modellerde `think: fa
 Yalnızca düşünen ince ayarlarda (ad ya da `/api/show` model bilgisinde "Thinking") düşünme kapatılmaz: kapatılınca
 akıl yürütme düz metne, yani oyuncuya giden anlatıma karışıyor. Bu modeller Ayarlar'da "yavaş" diye işaretlenir ve
 düşünmeyen sürüm önerilir. Model yetenekleri model başına bir kez sorulur (`showOllamaModel`).
+
+### 37. Masaüstü sürümü: bağımsız Next sunucusu + gömülü Node + tarayıcı
+Windows paketi Electron yerine Next'in `output: "standalone"` çıktısını, kopyalanmış `node.exe`'yi ve PowerShell
+başlatıcısını kullanır: ek çalışma zamanı ya da yerel derleme (Prisma + Electron uyumu) gerektirmez, paket ~104 MB
+kalır ve oyun bugünkü web arayüzüyle birebir aynıdır. Sunucu yalnızca `127.0.0.1`'i dinler; düz HTTP olduğu için
+oturum çerezinin `secure` bayrağı `COOKIE_SECURE=0` ile kapatılır (yalnızca bu yerel kurulumda). Program ve
+kayıtlar ayrıdır: program `%LOCALAPPDATA%\Programs\CHRONICLES`, veritabanı ve kuruluma özel `APP_SECRET`
+`%LOCALAPPDATA%\CHRONICLES\data`. İlk açılışta SRD içeriği yüklü şablon veritabanı kopyalanır. Standalone çıktıdaki
+Windows bağlantı klasörleri (junction, mutlak yol) paketlenirken gerçek kopyaya çevrilir. Bilinen sınır: gelecekte
+veritabanı şeması değişirse var olan kayıtları taşıyacak bir geçiş adımı pakete eklenmelidir.
