@@ -42,7 +42,8 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
     `OLLAMA_BASE_URL` (ve isteğe bağlı `OLLAMA_NUM_CTX`) ayarla. Küçük modeller Claude kadar tutarlı
     anlatamayabilir; zarları ve mekanikleri her durumda oyun motoru çözer.
 
-OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak işaretlidir.
+  - **OpenAI:** `.env` içine `OPENAI_API_KEY=...` ekle ya da Ayarlar'dan kişisel anahtarını gir; modeli Ayarlar'dan seç.
+    Aynı araç seti ve kural motoru kullanılır. Uyumlu bir ağ geçidi için `OPENAI_BASE_URL` ayarlanabilir.
 
 ## Durum
 
@@ -101,8 +102,9 @@ OpenAI bağdaştırıcısı henüz yazılmadı; Ayarlar'da "yakında" olarak iş
   gelir. DM önizler, alanları düzenler, öğeleri tek tek seçer, kabul eder ya da reddeder — **hiçbir şey kendiliğinden
   eklenmez**. Kabulde sunucu öneriyi yeniden doğrular (bilinmeyen canavar, sınırlar…); geçersizse hiçbir şey eklenmez.
   AI anahtarı yoksa atölye kapanır, diğer her şey AI'sız çalışır.
-- **Dallanan kararlar:** sahne düzenleyicisinde *Hızlı karar (A/B/C/D)* 2–4 seçenek ve her biri için yeni sahne
-  oluşturur; seçenekler düz ya da zar kontrollü (başarı → yeni sahne) olabilir. Grafik, düğüm düzenleyicinin temelidir.
+- **Düğüm düzenleyici ve dallanan kararlar:** sahne grafiğinde kutunun sağındaki tutamaçtan başka bir sahneye
+  sürükleyip bırakınca iki sahne bir seçenekle bağlanır (metni sen yazarsın). *Hızlı karar (A/B/C/D)* 2–4 seçenek ve
+  her biri için yeni sahne oluşturur; seçenekler düz ya da zar kontrollü (başarı → yeni sahne) olabilir.
 - **Doğrulama raporu** (*Doğrulama* sekmesi): kırık bağlantı, ulaşılamayan/çıkmaz sahne, kapalı döngü, eksik son,
   bilinmeyen görev/NPC/canavar, sahneye yerleşmemiş NPC, karşılaşma zorluğu, ödül ve hasarın önerilen seviyeyle uyumu; tamamen kural
   motoruyla hesaplanır (AI yok). Oynanabilir kampanya tek tıkla *Oyna / test et* ile Solo'da açılır.

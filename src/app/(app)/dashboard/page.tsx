@@ -73,9 +73,9 @@ export default async function Dashboard() {
             {ai.configured && ai.supported ? (
               <p className="text-sm text-text-muted"><Badge tone="emerald">Hazır</Badge> <span className="ml-1">{ai.providerLabel} · {ai.model}</span></p>
             ) : ai.configured ? (
-              <p className="text-sm text-text-muted"><Badge tone="ember">Desteklenmiyor</Badge> <span className="mt-2 block">{ai.providerLabel} bağdaştırıcısı henüz yazılmadı. Serbest Macera için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan Claude ya da yerel model (Ollama) seç.</span></p>
+              <p className="text-sm text-text-muted"><Badge tone="ember">Desteklenmiyor</Badge> <span className="mt-2 block">{ai.providerLabel} bağdaştırıcısı yok. Serbest Macera için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan başka bir sağlayıcı seç.</span></p>
             ) : (
-              <p className="text-sm text-text-muted"><Badge>Kapalı</Badge> <span className="mt-2 block">Hazır Maceralar, karakterler ve zarlar AI olmadan çalışır. Serbest Macera için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan Claude ya da ücretsiz yerel model (Ollama) seç.</span></p>
+              <p className="text-sm text-text-muted"><Badge>Kapalı</Badge> <span className="mt-2 block">Hazır Maceralar, karakterler ve zarlar AI olmadan çalışır. Serbest Macera için <Link href="/settings" className="text-gold hover:text-gold-bright">Ayarlar</Link>&apos;dan Claude, OpenAI ya da ücretsiz yerel model (Ollama) seç.</span></p>
             )}
           </Panel>
           <Panel className="p-5">

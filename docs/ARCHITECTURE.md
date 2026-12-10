@@ -51,7 +51,7 @@ tur döngüsü sahte model ile test edilir.
 ```
 Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (sahiplik, AI sağlayıcısı, kilit, bekleyen zar)
                                                      │
-            DmMessage (append-only geçmiş) ◄── runLoop ──► makeCaller: anthropicCaller | ollamaCaller (akış)
+            DmMessage (append-only geçmiş) ◄── runLoop ──► makeCaller: anthropic | ollama | openAi (akış)
                                                      │            ▲
                     executeTool / validateRoll ◄─────┘            │ tool_result
                     (engine + Prisma, sahiplik kapsamlı) ─────────┘
@@ -80,8 +80,8 @@ Oyuncu eylemi ──► POST /api/adventures/:id/turn ──► prepareAction (s
 - **Eşzamanlılık:** aynı oturumda tek tur çalışır (süreç içi kilit + bekleyen zar kontrolü). Çok örnekli
   dağıtımda kilit veritabanına taşınmalıdır (bkz. DECISIONS #13).
 - **Sağlayıcılar** (`src/ai/provider.ts`): `makeCaller` oturumun sabitlendiği sağlayıcıya göre
-  `anthropicCaller` ya da `ollamaCaller` döndürür; döngü, araçlar ve yürütücü sağlayıcıdan bağımsızdır.
-  Ollama biçim dönüşümü saf fonksiyonlardadır (`src/ai/ollama-format.ts`, testli). Özetleme her çağırıcıyla
+  `anthropicCaller`, `ollamaCaller` ya da `openAiCaller` döndürür; döngü, araçlar ve yürütücü sağlayıcıdan bağımsızdır.
+  Ollama ve OpenAI biçim dönüşümleri saf fonksiyonlardadır (`src/ai/ollama-format.ts`, `src/ai/openai-format.ts`, testli). Özetleme her çağırıcıyla
   çalışır; eşik sağlayıcıya göre değişir (DECISIONS #18).
 
 ## Hazır Macera / oyun kitabı (AI'sız)
@@ -151,7 +151,10 @@ Seçim ──► POST /api/adventures/:id/act ──► gamebookAct (sahiplik, k
   Kampanya bağlamı (`campaignContext`) kırpılmış metin olarak eklenir. Kabulde yük yeniden doğrulanır, `preflight`
   sınırları ve canavar anahtarlarını önceden denetler, ardından Stüdyo servisleri (`createNpc`, `createScene`…) çağrılır;
   böylece kurallar elle oluşturmayla aynıdır. Dallanma `applyBranches`: sahneler grafikte boş yere yerleşir, seçimler
-  tek transaction'da yazılır. AI'sız `quickBranch` aynı yolu kullanır.
+  tek transaction'da yazılır. AI'sız `quickBranch` aynı yolu kullanır. Kabul ön denetimi saf `planAccept` +
+  `checkAccept` (`kinds.ts`) fonksiyonlarıyla yapılır.
+- **Düğüm düzenleyici:** `SceneGraph` kutuları taşır (`nodeX/nodeY`) ve tutamaçtan sürükleyerek bağlar; bağlantı
+  `connectScenes` ile tek seçim olarak eklenir (ADR 35).
 - **Doğrulama raporu:** `campaignReport` derlenmiş modülü `analyzeModule`'e verir; sahne adları ve yerleşmemiş NPC'ler
   eklenir. Yalnızca kural motoru.
 - **Canavarlar:** SRD canavarları koddan (`MONSTER_BY_KEY`), kendi canavarlar `Monster` tablosundan (`ownerId`,

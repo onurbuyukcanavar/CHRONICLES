@@ -29,7 +29,7 @@ const running = sessionLocks;
 async function requireAi(userId: string) {
   const ai = await resolveAi(userId);
   if (!ai) throw new ApiError(409, "Serbest macera için bir AI anlatıcı gerekli. Ayarlar'dan Claude ya da yerel model (Ollama) seç — veya AI gerektirmeyen bir Hazır Macera başlat.");
-  if (!PROVIDERS[ai.provider].supported) throw new ApiError(409, `${PROVIDERS[ai.provider].label} için AI DM bağdaştırıcısı henüz yok. Ayarlar'dan Claude ya da Ollama seç.`);
+  if (!PROVIDERS[ai.provider].supported) throw new ApiError(409, `${PROVIDERS[ai.provider].label} için AI DM bağdaştırıcısı yok. Ayarlar'dan başka bir sağlayıcı seç.`);
   return ai;
 }
 

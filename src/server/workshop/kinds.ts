@@ -182,3 +182,41 @@ export const MAX_ATTEMPTS = 2;
 
 export const SKILL_KEY_SET = new Set<string>(SKILL_KEYS as Skill[]);
 export const ABILITY_SET = new Set<string>(ABILITIES);
+
+/** Kabul öncesi denetimin girdisi: kaç yeni kayıt eklenecek ve hangi canavar anahtarları kullanılıyor. */
+export type AcceptRoom = { what: "npcs" | "quests" | "encounters" | "scenes"; n: number; label: string };
+export interface AcceptPlan {
+  room: AcceptRoom | null;
+  monsterKeys: string[];
+}
+
+/** Seçilmiş öğelere göre kabulün ihtiyaçlarını çıkarır (saf). */
+export function planAccept(kind: WorkshopKind, value: unknown, picked: <T>(l: T[]) => T[]): AcceptPlan {
+  const room = (what: AcceptRoom["what"], n: number, label: string): AcceptPlan => ({ room: { what, n, label }, monsterKeys: [] });
+  switch (kind) {
+    case "npc": return room("npcs", picked((value as WorkshopPayload<"npc">).npcs).length, "NPC");
+    case "quest": return room("quests", picked((value as WorkshopPayload<"quest">).quests).length, "görev");
+    case "branches": return room("scenes", picked((value as WorkshopPayload<"branches">).options).length, "sahne");
+    case "endings": return room("scenes", picked((value as WorkshopPayload<"endings">).endings).length, "sahne");
+    case "encounter": {
+      const list = picked((value as WorkshopPayload<"encounter">).encounters);
+      return { room: { what: "encounters", n: list.length, label: "karşılaşma" }, monsterKeys: [...new Set(list.flatMap((e) => e.monsters.map((m) => m.key)))] };
+    }
+    default: return { room: null, monsterKeys: [] };
+  }
+}
+
+/**
+ * Kabul planını sınırlar ve bilinen canavarlarla karşılaştırır (saf). Sorun yoksa null döner.
+ * Çok öğeli kabulde yarım kalmayı önlemek için hiçbir kayıt yazılmadan önce çağrılır.
+ */
+export function checkAccept(plan: AcceptPlan, count: number, limits: Record<AcceptRoom["what"], number>, isKnownMonster: (key: string) => boolean): { status: 400 | 409; message: string } | null {
+  if (plan.room) {
+    const { what, n, label } = plan.room;
+    if (n === 0) return { status: 400, message: "Eklenecek öğe seçilmedi." };
+    if (count + n > limits[what]) return { status: 409, message: `Bir kampanyada en fazla ${limits[what]} ${label} olabilir; ${Math.max(0, limits[what] - count)} yer kaldı.` };
+  }
+  const unknown = plan.monsterKeys.filter((k) => !isKnownMonster(k));
+  if (unknown.length) return { status: 400, message: `Bilinmeyen canavar: ${unknown.join(", ")}. Anahtarı düzelt ya da o karşılaşmayı seçimden çıkar.` };
+  return null;
+}

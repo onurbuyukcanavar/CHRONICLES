@@ -4,6 +4,7 @@ import { anthropicCaller } from "./anthropic";
 import type { DmToolDef } from "./dm-tools";
 import { COMPACTION_THRESHOLD_CHARS, type ModelTurn, type StoredMessage } from "./loop";
 import { ollamaCaller } from "./ollama";
+import { openAiCaller } from "./openai";
 import { AiProviderError } from "./provider-error";
 import type { ProviderId } from "./types";
 
@@ -15,6 +16,8 @@ export function makeCaller(opts: { provider: ProviderId; apiKey: string; model: 
       return anthropicCaller(opts);
     case "ollama":
       return ollamaCaller(opts);
+    case "openai":
+      return openAiCaller(opts);
     default:
       throw new AiProviderError("Bu sağlayıcı için AI DM bağdaştırıcısı yok.");
   }

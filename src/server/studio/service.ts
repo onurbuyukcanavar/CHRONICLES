@@ -6,8 +6,9 @@ import type { z } from "zod";
 import { ApiError, notFound } from "@/server/api";
 import { db } from "@/server/db";
 import { monsterCatalog } from "@/server/codex/monsters";
+import { MAX_CHOICES } from "./schemas";
 import type {
-  choicesSchema, createCampaignSchema, encounterSchema, npcSchema, patchCampaignSchema, patchEncounterSchema, patchNpcSchema,
+  choicesSchema, connectSchema, createCampaignSchema, encounterSchema, npcSchema, patchCampaignSchema, patchEncounterSchema, patchNpcSchema,
   patchQuestSchema, patchSceneSchema, questSchema, sceneSchema,
 } from "./schemas";
 
@@ -236,6 +237,26 @@ export async function replaceChoices(userId: string, campaignId: string, sceneId
   });
   await touch(campaignId);
   await auditStudio(userId, "scene.choices", sceneId, { count: input.choices.length });
+}
+
+/** Düğüm düzenleyici: kaynak sahnenin sonuna hedef sahneye giden düz bir seçim ekler (var olan seçimlere dokunmaz). */
+export async function connectScenes(userId: string, campaignId: string, input: z.infer<typeof connectSchema>) {
+  await getOwnedCampaign(campaignId, userId);
+  const [from, to] = await Promise.all([
+    db.scene.findFirst({ where: { id: input.fromId, campaignId }, include: { choices: { select: { order: true, outcomes: { select: { toSceneId: true } } } } } }),
+    db.scene.findFirst({ where: { id: input.toId, campaignId }, select: { id: true } }),
+  ]);
+  if (!from || !to) throw notFound("Sahne");
+  if (from.endingKind) throw new ApiError(409, "Son sahnesinden çıkış olmaz; önce sahnenin son işaretini kaldır.");
+  if (from.choices.length >= MAX_CHOICES) throw new ApiError(409, `Bir sahnede en fazla ${MAX_CHOICES} seçenek olabilir.`);
+  if (from.choices.some((c) => c.outcomes.some((o) => o.toSceneId === to.id))) throw new ApiError(409, "Bu iki sahne zaten bağlı; seçeneği sahne düzenleyicisinden değiştir.");
+  const order = Math.max(-1, ...from.choices.map((c) => c.order)) + 1;
+  const choice = await db.$transaction((tx) =>
+    tx.sceneChoice.create({ data: { sceneId: from.id, order, label: input.label, kind: "plain", outcomes: { create: [{ kind: "default", toSceneId: to.id }] } } }),
+  );
+  await touch(campaignId);
+  await auditStudio(userId, "scene.connect", from.id, { campaignId, toSceneId: to.id, choiceId: choice.id });
+  return choice.id;
 }
 
 // ─────────────────────────────── NPC ───────────────────────────────

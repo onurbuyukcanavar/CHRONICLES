@@ -11,11 +11,12 @@ import { PROVIDERS, resolveAi } from "@/ai/registry";
 import { encounterDifficulty, ENCOUNTER_DIFFICULTY_LABELS, formatCr } from "@/engine/encounter";
 import { validateMonsterDef } from "@/engine/codex";
 import { ApiError, notFound } from "@/server/api";
+import { MAX_CHOICES } from "@/server/studio/schemas";
 import { db } from "@/server/db";
 import { createMonster, inputToDef, monsterCatalog, monsterInputSchema, monsterLookup } from "@/server/codex/monsters";
 import { auditStudio, LIMITS, createCampaign, createEncounter, createNpc, createQuest, createScene, getOwnedCampaign, updateCampaign, updateNpc, updateScene } from "@/server/studio/service";
 import {
-  MAX_ATTEMPTS, monsterSuggestionToInput, SKILL_KEY_SET, PAYLOAD_TOOL_SCHEMAS, parsePayload, toolNameFor, WORKSHOP_INSTRUCTIONS, WORKSHOP_KIND_INFO,
+  checkAccept, MAX_ATTEMPTS, monsterSuggestionToInput, planAccept, SKILL_KEY_SET, PAYLOAD_TOOL_SCHEMAS, parsePayload, toolNameFor, WORKSHOP_INSTRUCTIONS, WORKSHOP_KIND_INFO,
   WORKSHOP_KINDS, WORKSHOP_SYSTEM, type WorkshopKind, type WorkshopPayload,
 } from "./kinds";
 
@@ -364,27 +365,16 @@ export async function acceptDraft(userId: string, id: string, body: z.infer<type
  */
 async function preflight(userId: string, kind: WorkshopKind, cid: string | null, value: unknown, picked: <T>(l: T[]) => T[]) {
   if (!cid) return;
-  const room = async (what: "npcs" | "quests" | "encounters" | "scenes", n: number, label: string) => {
-    const count = what === "npcs" ? await db.npc.count({ where: { campaignId: cid } })
-      : what === "quests" ? await db.quest.count({ where: { campaignId: cid } })
-      : what === "encounters" ? await db.encounter.count({ where: { campaignId: cid } })
-      : await db.scene.count({ where: { campaignId: cid } });
-    if (count + n > LIMITS[what]) throw new ApiError(409, `Bir kampanyada en fazla ${LIMITS[what]} ${label} olabilir; ${Math.max(0, LIMITS[what] - count)} yer kaldı.`);
-  };
-  switch (kind) {
-    case "npc": return room("npcs", picked((value as WorkshopPayload<"npc">).npcs).length, "NPC");
-    case "quest": return room("quests", picked((value as WorkshopPayload<"quest">).quests).length, "görev");
-    case "branches": return room("scenes", picked((value as WorkshopPayload<"branches">).options).length, "sahne");
-    case "endings": return room("scenes", picked((value as WorkshopPayload<"endings">).endings).length, "sahne");
-    case "encounter": {
-      const list = picked((value as WorkshopPayload<"encounter">).encounters);
-      await room("encounters", list.length, "karşılaşma");
-      const lookup = await monsterLookup(userId);
-      const unknown = [...new Set(list.flatMap((e) => e.monsters.map((m) => m.key)).filter((k) => !lookup[k]))];
-      if (unknown.length) throw new ApiError(400, `Bilinmeyen canavar: ${unknown.join(", ")}. Anahtarı düzelt ya da o karşılaşmayı seçimden çıkar.`);
-      return;
-    }
-  }
+  const plan = planAccept(kind, value, picked);
+  const w = { campaignId: cid };
+  const count = !plan.room ? 0
+    : plan.room.what === "npcs" ? await db.npc.count({ where: w })
+    : plan.room.what === "quests" ? await db.quest.count({ where: w })
+    : plan.room.what === "encounters" ? await db.encounter.count({ where: w })
+    : await db.scene.count({ where: w });
+  const lookup = plan.monsterKeys.length ? await monsterLookup(userId) : {};
+  const issue = checkAccept(plan, count, LIMITS, (k) => !!(lookup as Record<string, unknown>)[k]);
+  if (issue) throw new ApiError(issue.status, issue.message);
 }
 
 /** Dallanan yollar / sonlar: yeni sahneleri oluşturur ve (varsa) hedef sahneye o sahnelere giden seçenekleri ekler. */
@@ -392,6 +382,8 @@ async function applyBranches(userId: string, campaignId: string, targetId: strin
   const target = targetId ? await db.scene.findFirst({ where: { id: targetId, campaignId }, include: { choices: { select: { order: true } } } }) : null;
   if (kind === "branches" && !target) throw notFound("Sahne");
   if (target?.endingKind) throw new ApiError(409, "Son sahnesine seçenek eklenemez; önce sahnenin son işaretini kaldır.");
+  if (target && target.choices.length + picked((value as { options?: unknown[]; endings?: unknown[] })[kind === "branches" ? "options" : "endings"] ?? []).length > MAX_CHOICES)
+    throw new ApiError(409, `Bir sahnede en fazla ${MAX_CHOICES} seçenek olabilir; bu sahnede ${target.choices.length} var.`);
   const items =
     kind === "branches"
       ? picked((value as WorkshopPayload<"branches">).options).map((o) => ({ label: o.label, name: o.sceneName, description: o.sceneDescription, mood: o.mood, ending: null as null | { kind: "victory" | "defeat" | "neutral"; title: string }, check: o.kind === "check" ? o : null }))

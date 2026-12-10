@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choicesSchema, effectsSchema, requirementSchema, sceneSchema } from "../schemas";
+import { choicesSchema, connectSchema, effectsSchema, requirementSchema, sceneSchema } from "../schemas";
 
 describe("stüdyo şemaları", () => {
   it("motor etki biçimlerini kabul eder, hatalıları reddeder", () => {
@@ -33,5 +33,16 @@ describe("stüdyo şemaları", () => {
     expect(ok.success).toBe(true);
     expect(choicesSchema.safeParse({ choices: [{ label: "X", kind: "magic", outcomes: {} }] }).success).toBe(false);
     expect(choicesSchema.safeParse({ choices: [{ label: "X", kind: "check", skill: "uçmak", dc: 12, outcomes: {} }] }).success).toBe(false);
+  });
+});
+
+describe("connectSchema (düğüm düzenleyici bağlantısı)", () => {
+  it("iki farklı sahneyi ve boş olmayan seçenek metnini kabul eder", () => {
+    expect(connectSchema.safeParse({ fromId: "a", toId: "b", label: "  Kuyuya bak " }).data).toEqual({ fromId: "a", toId: "b", label: "Kuyuya bak" });
+  });
+  it("sahnenin kendine bağlanmasını, boş metni ve fazladan alanı reddeder", () => {
+    expect(connectSchema.safeParse({ fromId: "a", toId: "a", label: "x" }).success).toBe(false);
+    expect(connectSchema.safeParse({ fromId: "a", toId: "b", label: "   " }).success).toBe(false);
+    expect(connectSchema.safeParse({ fromId: "a", toId: "b", label: "x", kind: "check" }).success).toBe(false);
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { validateMonsterDef } from "@/engine/codex";
 import { xpForCr } from "@/engine/encounter";
 import type { MonsterDef } from "@/content/srd/monsters";
-import { monsterSuggestionToInput, PAYLOAD_SCHEMAS, PAYLOAD_TOOL_SCHEMAS, parsePayload, toolNameFor, WORKSHOP_INSTRUCTIONS, WORKSHOP_KIND_INFO, WORKSHOP_KINDS, type MonsterSuggestion } from "../kinds";
+import { checkAccept, planAccept, monsterSuggestionToInput, PAYLOAD_SCHEMAS, PAYLOAD_TOOL_SCHEMAS, parsePayload, toolNameFor, WORKSHOP_INSTRUCTIONS, WORKSHOP_KIND_INFO, WORKSHOP_KINDS, type MonsterSuggestion } from "../kinds";
 
 const suggestion: MonsterSuggestion = {
   name: "Sis Yiyen", type: "Sapkın", size: "Medium", alignment: "Tarafsız Kötü", ac: 13, hp: 27, hitDice: "5d8+5",
@@ -63,5 +63,42 @@ describe("atölye öneri türleri", () => {
   });
   it("geçersiz Meydan Okuma reddedilir", () => {
     expect(parsePayload("monster", { monster: { ...suggestion, cr: 0.3 } }).ok).toBe(false);
+  });
+});
+
+describe("kabul ön denetimi (planAccept + checkAccept)", () => {
+  const all = <T,>(l: T[]) => l;
+  const only = (...idx: number[]) => <T,>(l: T[]) => l.filter((_, i) => idx.includes(i));
+  const LIMITS = { npcs: 100, quests: 60, encounters: 60, scenes: 120 };
+  const enc = {
+    encounters: [
+      { name: "Kurt sürüsü", monsters: [{ key: "wolf", count: 3 }] },
+      { name: "Ejderha", monsters: [{ key: "dragon", count: 1 }, { key: "wolf", count: 1 }] },
+    ],
+  };
+  const known = (k: string) => k === "wolf";
+
+  it("yalnızca seçilen öğeleri sayar ve canavar anahtarlarını tekilleştirir", () => {
+    expect(planAccept("encounter", enc, all)).toEqual({ room: { what: "encounters", n: 2, label: "karşılaşma" }, monsterKeys: ["wolf", "dragon"] });
+    expect(planAccept("encounter", enc, only(0))).toEqual({ room: { what: "encounters", n: 1, label: "karşılaşma" }, monsterKeys: ["wolf"] });
+    expect(planAccept("npc", { npcs: [{}, {}, {}] }, only(0, 2)).room).toEqual({ what: "npcs", n: 2, label: "NPC" });
+    expect(planAccept("endings", { endings: [{}] }, all).room?.what).toBe("scenes");
+    expect(planAccept("story", {}, all)).toEqual({ room: null, monsterKeys: [] });
+  });
+
+  it("bilinmeyen canavarda hiçbir şey eklenmeden reddeder; o karşılaşma çıkarılınca geçer", () => {
+    const bad = checkAccept(planAccept("encounter", enc, all), 0, LIMITS, known);
+    expect(bad).toEqual({ status: 400, message: expect.stringContaining("Bilinmeyen canavar: dragon") });
+    expect(checkAccept(planAccept("encounter", enc, only(0)), 0, LIMITS, known)).toBeNull();
+  });
+
+  it("kampanya sınırını öğe sayısıyla birlikte denetler ve kalan yeri söyler", () => {
+    const plan = planAccept("npc", { npcs: [{}, {}, {}] }, all);
+    expect(checkAccept(plan, 97, LIMITS, known)).toBeNull();
+    expect(checkAccept(plan, 98, LIMITS, known)).toEqual({ status: 409, message: "Bir kampanyada en fazla 100 NPC olabilir; 2 yer kaldı." });
+  });
+
+  it("hiç öğe seçilmemişse reddeder", () => {
+    expect(checkAccept(planAccept("quest", { quests: [{}, {}] }, only()), 0, LIMITS, known)?.status).toBe(400);
   });
 });

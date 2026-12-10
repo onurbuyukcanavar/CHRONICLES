@@ -34,9 +34,9 @@ export const PROVIDERS: Record<ProviderId, ProviderInfo> = {
     models: [],
   },
   openai: {
-    label: "OpenAI (yakında)",
+    label: "OpenAI",
     envKey: "OPENAI_API_KEY",
-    supported: false,
+    supported: true,
     models: [{ id: "gpt-5", label: "GPT-5" }, { id: "gpt-5-mini", label: "GPT-5 mini" }],
   },
 };

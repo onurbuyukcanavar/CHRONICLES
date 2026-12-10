@@ -62,7 +62,7 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
       <Panel ornate className="p-5">
         <PanelTitle icon={<Sparkles size={14} />}>Yapay Zekâ Dungeon Master</PanelTitle>
         <p className="mb-4 text-sm text-text-muted">
-          Serbest Macera'da anlatıcı olarak Claude'u ya da bilgisayarında çalışan ücretsiz bir yerel modeli (Ollama) kullanabilirsin.
+          Serbest Macera'da anlatıcı olarak Claude'u, OpenAI'ı ya da bilgisayarında çalışan ücretsiz bir yerel modeli (Ollama) kullanabilirsin.
           AI çağrıları yalnızca sunucuda yapılır; kişisel anahtarın AES-256-GCM ile şifrelenerek saklanır ve tarayıcıya asla geri gönderilmez.
           AI kapalıyken de <strong className="text-parchment">Hazır Maceralar</strong>, karakterler ve zarlar tam olarak çalışır.
         </p>
@@ -75,7 +75,7 @@ export function SettingsForm({ initial, providers, keyStatus }: { initial: Initi
           </Field>
           {provider && !provider.supported && (
             <p className="rounded-md border border-ember/40 bg-ember/10 p-3 text-sm text-parchment-dim">
-              Bu sağlayıcının AI DM bağdaştırıcısı henüz yazılmadı. Anahtarını saklayabilirsin; ancak Serbest Macera şimdilik Claude veya yerel model (Ollama) ile çalışır.
+              Bu sağlayıcının AI DM bağdaştırıcısı yok. Anahtarını saklayabilirsin; ancak Serbest Macera başka bir sağlayıcıyla çalışır.
             </p>
           )}
           {provider?.local && (

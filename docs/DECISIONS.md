@@ -45,8 +45,9 @@ doğru yaptığından İngilizce etiketlere `lang="en"` verilir.
 ### 10. AI sağlayıcıları takılabilir ve opsiyonel
 Tur döngüsü sağlayıcıdan bağımsızdır; her sağlayıcı yalnızca bir `callModel` bağdaştırıcısı yazar.
 Phase 2'de **Anthropic** bağdaştırıcısı yazıldı (varsayılan `claude-opus-5-5`; Sonnet 5.5 ve Haiku 5.5
-seçilebilir). OpenAI kayıt defterinde `supported: false` olarak durur ve arayüzde "yakında" diye
-işaretlenir — sahte çalışıyormuş gibi gösterilmez. Anahtar yoksa AI özellikleri açıkça "anahtar gerekli"
+seçilebilir). Phase 2.5'te yerel model (Ollama), Phase 5 sonunda **OpenAI** (Chat Completions, akış + araç çağrısı,
+bkz. ADR 34) eklendi. Bağdaştırıcısı olmayan bir sağlayıcı `supported: false` ile işaretlenir — sahte
+çalışıyormuş gibi gösterilmez. Anahtar yoksa AI özellikleri açıkça "anahtar gerekli"
 durumundadır; motor, karakterler, zarlar ve günlük AI'sız çalışır. `.env`'de `ANTHROPIC_API_KEY` varsa
 ve kullanıcı sağlayıcı seçmemişse Anthropic otomatik kullanılır.
 
@@ -200,3 +201,18 @@ her zaman üretilir ve "oynanabilir" kararı yalnızca hatalara bağlıdır.
 zod 4'te `z.record(z.enum([...]), …)` tüm enum anahtarlarını zorunlu kılar. Hız gibi isteğe bağlı anahtarlı alanlarda
 `z.partialRecord` kullanılır. Prisma `Json?` alanları güncellemede boşaltılırken `Prisma.DbNull` yazılır
 (`undefined` alanı değiştirmez).
+
+### 34. OpenAI bağdaştırıcısı doğrudan HTTP ile, aynı araç seti ve geçmiş biçimiyle
+OpenAI, Ollama bağdaştırıcısıyla aynı yapıda yazıldı: saf biçim dönüştürücüler (`src/ai/openai-format.ts`, test
+edilir) + akış okuyan ince bir çağırıcı (`src/ai/openai.ts`). Yeni bir paket bağımlılığı eklenmedi. Saklanan geçmiş
+Anthropic içerik blokları olarak kalır; her istekte `tool_calls` / `role: "tool"` mesajlarına çevrilir, yalnızca
+istenmiş çağrı kimliklerinin sonuçları gönderilir. Parçalı gelen araç argümanları birleştirilip JSON olarak
+ayrıştırılır; bozuksa araç hatası olarak modele döner. `length` → `max_tokens` (mekanik uygulanmaz), ret ve içerik
+filtresi → `refusal`. 429/5xx bir kez kısa beklemeyle yeniden denenir (kota hatası hariç). Adres yalnızca
+`OPENAI_BASE_URL` ortam değişkeninden gelir (SSRF önlemi); anahtar şifreli saklanır ve istemciye dönmez.
+
+### 35. Düğüm düzenleyicide bağlantı = ekleme, toptan yazma değil
+Grafikte sürükleyerek bağlamak ayrı bir uç noktadır (`POST …/connect`): kaynak sahnenin sonuna tek bir düz seçim
+ekler, var olan seçimlere dokunmaz. Böylece istemcinin bütün seçim listesini yeniden göndermesi gerekmez ve süren
+oyunlardaki "bir kez" kayıtları bozulmaz. Son sahnesinden çıkış, kendine bağlantı, aynı iki sahne arasında ikinci
+bağlantı ve 12 seçenek sınırı sunucuda reddedilir. Aynı sınır Atölye'nin dallanma kabulünde de önceden denetlenir.

@@ -142,7 +142,14 @@ export const choiceSchema = z
     }),
   })
   .strict();
-export const choicesSchema = z.object({ choices: z.array(choiceSchema).max(12) }).strict();
+export const MAX_CHOICES = 12;
+export const choicesSchema = z.object({ choices: z.array(choiceSchema).max(MAX_CHOICES) }).strict();
+
+/** Grafikte sürükleyerek bağlantı: kaynak sahneye hedefe giden düz bir seçim ekler. */
+export const connectSchema = z
+  .object({ fromId: z.string().min(1).max(40), toId: z.string().min(1).max(40), label: z.string().trim().min(1).max(120) })
+  .strict()
+  .refine((v) => v.fromId !== v.toId, { message: "Sahne kendine bağlanamaz", path: ["toId"] });
 
 // ─────────────────────────────── NPC, görev, karşılaşma ───────────────────────────────
 

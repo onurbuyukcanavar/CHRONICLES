@@ -205,6 +205,17 @@ function ScenesTab({ view }: { view: StudioView }) {
     };
   }, [view]);
 
+  const [pending, setPending] = useState<{ from: string; to: string; label: string } | null>(null);
+  const nameOf = (id: string) => view.scenes.find((x) => x.id === id)?.name ?? "?";
+  async function connect() {
+    if (!pending) return;
+    const ok = await run(() => api(`${base}/connect`, "POST", { fromId: pending.from, toId: pending.to, label: pending.label }));
+    if (ok !== undefined) {
+      setSelected(pending.from);
+      setPending(null);
+    }
+  }
+
   async function addScene() {
     await run(async () => {
       const p = defaultPos(view.scenes.length);
@@ -217,11 +228,32 @@ function ScenesTab({ view }: { view: StudioView }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="secondary" onClick={addScene} disabled={busy}><Plus size={14} /> Sahne ekle</Button>
-        <p className="text-xs text-text-faint">Kutuları sürükleyerek yerleştir, tıklayarak düzenle. Oklar: <span className="text-gold-dim">geçiş</span> · <span className="text-emerald">başarı/zafer</span> · <span className="text-ember">başarısızlık</span> · <span className="text-arcane">koşullu olay</span></p>
+        <p className="text-xs text-text-faint">Kutuları sürükleyerek yerleştir, tıklayarak düzenle; sağdaki <span className="text-gold">●</span> tutamaçtan başka bir sahneye sürükleyerek bağla. Oklar: <span className="text-gold-dim">geçiş</span> · <span className="text-emerald">başarı/zafer</span> · <span className="text-ember">başarısızlık</span> · <span className="text-arcane">koşullu olay</span></p>
         {!view.locations.length && <span className="ml-auto flex items-center gap-1 text-xs text-text-faint"><Globe2 size={12} /> Dünya bağlı değil</span>}
       </div>
       <ErrorBox error={error} />
-      <SceneGraph scenes={graph} selected={selected} onSelect={setSelected} onMove={(id, x, y) => run(() => api(`${base}/scenes/${id}`, "PATCH", { nodeX: x, nodeY: y }), false)} />
+      <SceneGraph
+        scenes={graph}
+        selected={selected}
+        onSelect={setSelected}
+        onMove={(id, x, y) => run(() => api(`${base}/scenes/${id}`, "PATCH", { nodeX: x, nodeY: y }), false)}
+        onConnect={(from, to) => setPending({ from, to, label: `Git: ${nameOf(to)}`.slice(0, 120) })}
+      />
+      {pending && (
+        <form
+          className="flex flex-wrap items-end gap-2 rounded-lg border border-gold-dim/60 bg-surface-2 p-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            connect();
+          }}
+        >
+          <Field label={`Yeni seçenek: “${nameOf(pending.from)}” → “${nameOf(pending.to)}”`} className="min-w-64 flex-1">
+            <Input autoFocus value={pending.label} maxLength={120} onChange={(e) => setPending({ ...pending, label: e.target.value })} aria-label="Seçenek metni" />
+          </Field>
+          <Button type="submit" disabled={busy || !pending.label.trim()}>Bağla</Button>
+          <Button type="button" variant="ghost" onClick={() => setPending(null)}>Vazgeç</Button>
+        </form>
+      )}
       {scene && !scene.endingKind && <QuickBranch campaignId={view.campaign.id} scene={scene} />}
       {scene && <div className="rounded-lg border border-line p-4"><SceneEditor key={`${scene.id}-${view.campaign.updatedAt}`} view={view} scene={scene} ctx={ctx} onDeleted={() => setSelected(null)} /></div>}
     </div>
