@@ -274,3 +274,13 @@ olay yazar. Seviye düşürülmez: kayıttan sonra seviye atlandıysa XP yeni se
 öğrendiği bilgi silinmez. Karakter kayıttan sonra başka bir maceraya çıktıysa ya da macera zaferle bittiyse kayda
 dönülmez; aksi hâlde başka maceradaki kazanımlar silinir ya da ödüller tekrar toplanabilirdi. Oturum başına her
 türden en fazla üç kayıt tutulur.
+
+### 42. Kül Tacı: uzun hazır macera ve modül canavarları
+İkinci hazır macera dört perdeye bölünmüş dosyalarda (`src/content/adventures/kul-taci/`) yazıldı; motor biçimi değişmedi.
+Yoldaş bağı, grup üyeliği ve sırlar yalnızca bayraklarla tutulur, çünkü görev, hedef ve tutum etkileri yalnızca
+veritabanı kampanyalarında çalışır. Çoklu bayrak koşulu için `Requirement` alanına `allFlags`, `anyFlags` ve
+`noneFlags` eklendi (mevcut alanlarla VE ile birleşir). Modülün kendi canavarları `AdventureModule.monsters` içinde
+tanımlanır; DM yürütücüsü savaşta ve XP hesabında önce bu tabloya, sonra SRD tablosuna bakar. Kodeks modül
+canavarlarını yalnızca oyuncu onları duyduğunda ya da gördüğünde gösterir. Macerada Baldur's Gate 3'ten içerik
+alınmadı: yalnızca tür ve yapı fikirleri (sırları olan yoldaşlar, kamp sohbetleri, gruplar, geç gelen ihanet)
+kullanıldı; bütün adlar, mekânlar ve metinler özgündür. Bu, telif ve SRD dışı içerik kuralına uyar.

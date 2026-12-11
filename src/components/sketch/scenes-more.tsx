@@ -322,7 +322,7 @@ function SonYenilgi({ r }: { r: Rng }) {
   );
 }
 
-export const MORE_SCENES: Record<Exclude<SceneSketchKey, "karacam-koy" | "karacam-kurtlar" | "karacam-degirmen" | "karacam-kript" | "karacam-safak">, (p: { r: Rng }) => ReactNode> = {
+export const MORE_SCENES: Record<Exclude<SceneSketchKey, "karacam-koy" | "karacam-kurtlar" | "karacam-degirmen" | "karacam-kript" | "karacam-safak" | `kul-${string}`>, (p: { r: Rng }) => ReactNode> = {
   "karacam-esir": Esir,
   "karacam-mahzen": Mahzen,
   "karacam-veda": Veda,

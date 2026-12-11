@@ -52,8 +52,8 @@ kısayollar eklenir. Paket Node.js çalışma ortamını içerir; ayrıca bir ş
 
 Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 
-- **Hazır Macera (AI gerekmez):** CHRONICLES için yazılmış özgün maceralar (ilki: *Karaçam Değirmeni*,
-  seviye 1–3). Seçimler, beceri kontrolleri, savaş, ödüller ve günlük oyun motoruyla çözülür.
+- **Hazır Macera (AI gerekmez):** CHRONICLES için yazılmış özgün maceralar (*Karaçam Değirmeni*, seviye 1–3,
+  ~40 dk; *Kül Tacı*, seviye 1–4, ~100 dk). Seçimler, beceri kontrolleri, savaş, ödüller ve günlük oyun motoruyla çözülür.
 - **Serbest Macera (AI DM):** Serbest metinle oynanır; anlatıcıyı Ayarlar'dan seçersin:
   - **Anthropic Claude:** `.env` içine `ANTHROPIC_API_KEY=...` ekle **veya** Ayarlar'dan kişisel anahtarını gir
     (AES-256-GCM ile şifrelenip sunucuda saklanır, tarayıcıya asla geri gönderilmez). Varsayılan model
@@ -69,6 +69,22 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
 
   - **OpenAI:** `.env` içine `OPENAI_API_KEY=...` ekle ya da Ayarlar'dan kişisel anahtarını gir; modeli Ayarlar'dan seç.
     Aynı araç seti ve kural motoru kullanılır. Uyumlu bir ağ geçidi için `OPENAI_BASE_URL` ayarlanabilir.
+
+## Kül Tacı (destansı hazır macera)
+
+Velhan Toprakları'nda geçen, dört perdelik, 79 sahnelik özgün bir macera. Kendi dünyası (*Velhan*, 17 mekân, gizli
+geçitler), kendi canavarları (Kül Tazısı, Küllenmiş, Kül Rahibi, Gümüş Muhafız, Sis Yılanı, Kül Şövalyesi, Kül Kral
+Vahrâm) ve 13 yeni sahne eskizi vardır.
+
+- **Yoldaşlar:** Nare (ölmekte olan yarı elf cadı kız), Kuzgun (sırrı olan hırsız), Elvan (inancı sarsılan şövalye).
+  Her birinin bağı ayrı bayraklarla tutulur; kamp sohbetleri, itiraflar ve kararlar sonları değiştirir.
+- **Gruplar:** Şafak Tarikatı, Kül Kardeşliği ya da Naip'in Gümüş Muhafızları; birine katılabilir ya da hiçbirine
+  katılmadan kendi yolunu çizebilirsin. Her grubun kendi görevi ve finaldeki müttefik desteği vardır.
+- **Sırlar:** üç büyük dönüm noktası; ipuçları birden çok yoldan (bataklık, manastır, köprü, saray) toplanır.
+- **Sonlar:** dört zafer sonu, üç tarafsız son ve iki yenilgi sonu; epilog yaşadıklarına göre (kimi kurtardın, kimi
+  kaybettin) kişiselleşir. Yedi kayıt noktası vardır.
+- Baldur's Gate 3 gibi oyunlardan yalnızca tür ve yapı ilhamı alınmıştır (sırları olan yoldaşlar, kamp sohbetleri,
+  grup seçimi); bütün karakterler, yerler ve metinler özgündür.
 
 ## Durum
 
@@ -101,7 +117,7 @@ Uygulama AI olmadan tamamen çalışır. **Solo Macera** iki moddan oluşur:
   Macera bitince sonun türüne göre büyük eskizli bir kapanış sayfası açılır.
 - **Bestiyer:** her canavar kartında bir eskiz (kurt, iskelet, zombi, goblin, haydut; kendi canavarlarında türe göre).
 - **DM Stüdyosu:** sahne düzenleyicisinde "Sahne eskizi" bölümünden hazır eskizlerden biri seçilebilir (genel sahneler,
-  son ekranları ve Karaçam Değirmeni çizimleri).
+  son ekranları, Karaçam Değirmeni ve Kül Tacı çizimleri).
 - **Karakter kartı:** karakter sayfasındaki "Kart" düğmesi portreli tek sayfalık bir kart açar; yazdırılabilir ya da PNG
   olarak indirilebilir.
 - Tüm çizimler kodla üretilir (SVG); dış görsel ya da AI çağrısı yoktur.

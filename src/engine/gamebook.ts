@@ -41,6 +41,12 @@ export type QuestStatus = "unknown" | "active" | "completed" | "failed";
 export interface Requirement {
   flag?: string;
   notFlag?: string;
+  /** Hepsi kurulu olmalı */
+  allFlags?: string[];
+  /** En az biri kurulu olmalı */
+  anyFlags?: string[];
+  /** Hiçbiri kurulu olmamalı */
+  noneFlags?: string[];
   /** Envanterde bulunması gereken eşya anahtarı */
   item?: string;
   minGold?: number;
@@ -177,6 +183,9 @@ export function meetsRequirement(req: Requirement | undefined, s: GamebookSnapsh
   if (!req) return true;
   if (req.flag && !s.flags[req.flag]) return false;
   if (req.notFlag && s.flags[req.notFlag]) return false;
+  if (req.allFlags && !req.allFlags.every((f) => s.flags[f])) return false;
+  if (req.anyFlags && !req.anyFlags.some((f) => s.flags[f])) return false;
+  if (req.noneFlags && req.noneFlags.some((f) => s.flags[f])) return false;
   if (req.item && !s.itemKeys.has(req.item)) return false;
   if (req.minGold != null && s.gold < req.minGold) return false;
   if (req.classes && (!s.classKey || !req.classes.includes(s.classKey))) return false;

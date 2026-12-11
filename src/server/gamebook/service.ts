@@ -397,7 +397,7 @@ export async function createGamebook(userId: string, input: { characterId: strin
       campaignId: loaded.campaignId, worldId: loaded.worldId,
     },
   });
-  const r = new Runner({ userId, sessionId: session.id, characterId: character.id }, mod, state, mod.start);
+  const r = new Runner({ userId, sessionId: session.id, characterId: character.id, monsters: mod.monsters }, mod, state, mod.start);
   await r.enterScene(mod.start);
   await saveState(session.id, r);
   await createCheckpoint(session.id, "auto", `Başlangıç: ${sceneById(mod, mod.start)?.title ?? mod.title}`, r.state).catch(() => null);
@@ -411,7 +411,7 @@ export async function gamebookAct(userId: string, sessionId: string, action: Gam
   if (running.has(sessionId)) throw new ApiError(409, "Önceki eylem hâlâ işleniyor.");
   running.add(sessionId);
   try {
-    const ctx: DmContext = { userId, sessionId, characterId };
+    const ctx: DmContext = { userId, sessionId, characterId, monsters: mod.monsters };
     const r = new Runner(ctx, mod, state, session.currentSceneId!, quests);
     const combat = await loadCombat(sessionId);
 

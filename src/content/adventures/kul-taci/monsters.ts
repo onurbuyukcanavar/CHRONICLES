@@ -1,0 +1,80 @@
+// "Kül Tacı" macerasının kendi canavarları (özgün; SRD 5.2 istatistik biçiminde, düşük seviyeli tek kahraman için dengelendi).
+import type { MonsterDef } from "@/content/srd/monsters";
+
+const m = (d: MonsterDef): MonsterDef => d;
+
+export const KUL_MONSTERS: Record<string, MonsterDef> = {
+  "kul-tazisi": m({
+    key: "kul-tazisi", name: "Kül Tazısı", nameEn: "Ash Hound", type: "Canavar", size: "Medium", alignment: "Tarafsız Kötü",
+    ac: 12, hp: 11, hitDice: "2d8+2", speed: { walk: 40 }, str: 13, dex: 14, con: 12, int: 3, wis: 12, cha: 5,
+    skills: { perception: 3 }, resistances: ["fire"], senses: "Karanlık görüş 60 ft, Pasif Algı 13", languages: "—", cr: 0.25, xp: 50,
+    traits: [{ name: "Mühür Kokusu", description: "Bir mil öteden mühür taşıyan birinin kokusunu alır." }],
+    actions: [{ name: "Közlü Isırık", description: "Yakın Silah Saldırısı: +3, erim 5 ft. İsabet: 4 (1d6 + 1) Ateş hasarı.", attack: { bonus: 3, damage: "1d6+1", damageType: "fire", reach: "5 ft" } }],
+    description: "Derisi soğumuş kül gibi gri, gözleri köz gibi kızıl tazılar. Nefesleri duman kokar.",
+    habitat: "Velhan'ın yanık toprakları", behavior: "Mühürlüleri sürü hâlinde avlar; efendileri onları ıslıkla çağırır.",
+  }),
+  kullenmis: m({
+    key: "kullenmis", name: "Küllenmiş", nameEn: "Ashen One", type: "Ölümsüz", size: "Medium", alignment: "Tarafsız Kötü",
+    ac: 10, hp: 14, hitDice: "2d8+4", speed: { walk: 25 }, str: 14, dex: 8, con: 15, int: 4, wis: 6, cha: 4,
+    vulnerabilities: ["radiant"], immunities: ["poison", "fire"], conditionImmunities: ["poisoned", "exhaustion"],
+    senses: "Karanlık görüş 60 ft, Pasif Algı 8", languages: "Yaşarken bildiği dilleri fısıldar", cr: 0.25, xp: 50,
+    traits: [{ name: "Kül Bulutu", description: "Öldüğünde boğucu bir kül bulutuna dönüşür." }],
+    actions: [{ name: "Kömür Pençe", description: "Yakın Silah Saldırısı: +4, erim 5 ft. İsabet: 5 (1d6 + 2) Kesici hasar.", attack: { bonus: 4, damage: "1d6+2", damageType: "slashing", reach: "5 ft" } }],
+    description: "Bileğindeki mühür zorla sökülmüş bir taşıyıcının geriye kalanı: insan biçiminde yürüyen, içi közle dolu bir kabuk.",
+    habitat: "Kül Kral'ın uyandığı her yer", behavior: "Kendi adını fısıldayarak en yakın mühürlüye yürür.",
+    lore: "Halk küllenmenin mührün laneti olduğuna inanır. Gerçekte küllenme, mühür söküldüğünde başlar.",
+  }),
+  "kul-rahibi": m({
+    key: "kul-rahibi", name: "Kül Rahibi", nameEn: "Ash Priest", type: "İnsansı", size: "Medium", alignment: "Kanunlu Kötü",
+    ac: 12, hp: 11, hitDice: "2d8+2", speed: { walk: 30 }, str: 10, dex: 14, con: 12, int: 11, wis: 13, cha: 12,
+    skills: { deception: 3, religion: 2 }, senses: "Pasif Algı 11", languages: "Ortak, Eski Velhanca", cr: 0.25, xp: 50,
+    actions: [{ name: "Kurban Hançeri", description: "Yakın Silah Saldırısı: +4, erim 5 ft. İsabet: 4 (1d4 + 2) Delici hasar ve 2 (1d4) Ateş hasarı.", attack: { bonus: 4, damage: "1d4+2", damageType: "piercing", reach: "5 ft" } }],
+    description: "Yüzlerini külle boyayan, Kül Kral'ın dönüşünü bekleyen gizli tarikatın rahipleri.",
+    habitat: "Mahzenler, yıkık tapınaklar, Anzara'nın arka sokakları", behavior: "Yalnız avlanmazlar; kurbanı hep diri götürmeye çalışırlar.",
+  }),
+  "gumus-muhafiz": m({
+    key: "gumus-muhafiz", name: "Gümüş Muhafız", nameEn: "Silver Guard", type: "İnsansı", size: "Medium", alignment: "Kanunlu Tarafsız",
+    ac: 15, hp: 13, hitDice: "2d8+4", speed: { walk: 30 }, str: 13, dex: 12, con: 14, int: 10, wis: 11, cha: 10,
+    senses: "Pasif Algı 12", languages: "Ortak", cr: 0.25, xp: 50,
+    actions: [{ name: "Mızrak", description: "Yakın Silah Saldırısı: +3, erim 5 ft. İsabet: 4 (1d6 + 1) Delici hasar.", attack: { bonus: 3, damage: "1d6+1", damageType: "piercing", reach: "5 ft" } }],
+    description: "Naip Oruç'un gümüş pullu zırhlı muhafızları. Çoğu, efendilerinin bir aziz olduğuna yemin eder.",
+    habitat: "Anzara, Gümüş Saray, Kral Yolu karakolları", behavior: "Emre uyar; emir değişince de uyar.",
+  }),
+  "sis-yilani": m({
+    key: "sis-yilani", name: "Sis Yılanı", nameEn: "Mist Serpent", type: "Canavar", size: "Medium", alignment: "Tarafsız",
+    ac: 12, hp: 9, hitDice: "2d8", speed: { walk: 30, swim: 30 }, str: 10, dex: 15, con: 11, int: 2, wis: 10, cha: 3,
+    skills: { stealth: 4 }, senses: "Kör görüş 10 ft, Pasif Algı 10", languages: "—", cr: 0.125, xp: 25,
+    actions: [{ name: "Zehirli Isırık", description: "Yakın Silah Saldırısı: +4, erim 5 ft. İsabet: 4 (1d4 + 2) Zehir hasarı.", attack: { bonus: 4, damage: "1d4+2", damageType: "poison", reach: "5 ft" } }],
+    description: "Pulları sisle aynı renkte, bataklık suyunda iz bırakmadan yüzen yılanlar.",
+    habitat: "Sisli Bataklık", behavior: "Avını suya çekmeye çalışır.",
+  }),
+  "kul-sovalyesi": m({
+    key: "kul-sovalyesi", name: "Kül Şövalyesi", nameEn: "Ash Knight", type: "Ölümsüz", size: "Medium", alignment: "Kanunlu Kötü",
+    ac: 15, hp: 30, hitDice: "4d8+12", speed: { walk: 30 }, str: 16, dex: 10, con: 16, int: 8, wis: 10, cha: 12,
+    immunities: ["poison", "fire"], vulnerabilities: ["radiant"], conditionImmunities: ["poisoned", "frightened"],
+    senses: "Karanlık görüş 60 ft, Pasif Algı 10", languages: "Eski Velhanca", cr: 1, xp: 200,
+    actions: [{ name: "Kor Kılıç", description: "Yakın Silah Saldırısı: +5, erim 5 ft. İsabet: 7 (1d8 + 3) Kesici hasar.", attack: { bonus: 5, damage: "1d8+3", damageType: "slashing", reach: "5 ft" } }],
+    description: "Kül Kral'ın üç yüz yıl önceki muhafızlarından biri; zırhının içinde kemik değil, sönmeyen kor var.",
+    habitat: "Kül Kalesi", behavior: "Kralın kapısını tutar; geri çekilmeyi bilmez.",
+  }),
+  vahram: m({
+    key: "vahram", name: "Kül Kral Vahrâm", nameEn: "Vahram, the Ash King", type: "Ölümsüz", size: "Large", alignment: "Kanunlu Kötü",
+    ac: 14, hp: 42, hitDice: "5d10+15", speed: { walk: 30 }, str: 18, dex: 10, con: 16, int: 16, wis: 14, cha: 20,
+    savingThrows: { wis: 4, cha: 7 }, immunities: ["fire", "poison"], vulnerabilities: ["radiant"], conditionImmunities: ["poisoned", "frightened", "charmed"],
+    senses: "Gerçek görüş 30 ft, Pasif Algı 12", languages: "Bütün diller", cr: 2, xp: 450,
+    traits: [{ name: "Yarım Diriliş", description: "Yedi mührün yalnızca altısıyla dirildiği için bedeni dağılmaya hazır külden ibarettir." }],
+    actions: [{ name: "Kül Asası", description: "Yakın Silah Saldırısı: +5, erim 10 ft. İsabet: 8 (1d10 + 3) Ateş hasarı.", attack: { bonus: 5, damage: "1d10+3", damageType: "fire", reach: "10 ft" } }],
+    description: "Üç yüz yıl önce yedi şehri yakan tiran. Ruhu yedi mühre bölünmüştü; şimdi altısını topladı.",
+    habitat: "Kül Kalesi'nin taht salonu", behavior: "Önce konuşur, sonra yakar. Herkese bir taç teklif eder.",
+  }),
+  "vahram-yarali": m({
+    key: "vahram-yarali", name: "Kül Kral Vahrâm (yaralı)", nameEn: "Vahram, Wounded", type: "Ölümsüz", size: "Large", alignment: "Kanunlu Kötü",
+    ac: 13, hp: 26, hitDice: "4d10+4", speed: { walk: 30 }, str: 18, dex: 10, con: 12, int: 16, wis: 14, cha: 20,
+    savingThrows: { wis: 4, cha: 7 }, immunities: ["fire", "poison"], vulnerabilities: ["radiant"], conditionImmunities: ["poisoned", "frightened", "charmed"],
+    senses: "Gerçek görüş 30 ft, Pasif Algı 12", languages: "Bütün diller", cr: 2, xp: 450,
+    traits: [{ name: "Dağılan Beden", description: "Müttefiklerinin darbeleri bedenini çatlatmış; külleri her adımda dökülüyor." }],
+    actions: [{ name: "Kül Asası", description: "Yakın Silah Saldırısı: +5, erim 10 ft. İsabet: 8 (1d10 + 3) Ateş hasarı.", attack: { bonus: 5, damage: "1d10+3", damageType: "fire", reach: "10 ft" } }],
+    description: "Yoldaşlarının ve müttefiklerinin açtığı yaralarla zayıflamış Kül Kral.",
+    habitat: "Kül Kalesi'nin taht salonu", behavior: "Öfkeyle saldırır; artık teklif etmez.",
+  }),
+};

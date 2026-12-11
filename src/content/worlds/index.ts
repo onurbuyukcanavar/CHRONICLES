@@ -3,6 +3,7 @@
 // Şablonlar DM sırları içerebildiği için oyuncuya yalnızca keşif filtresinden (playerMapView) geçerek gösterilir.
 import type { WorldMapData } from "@/engine/map";
 import { KARACAM_VADISI } from "./karacam-vadisi";
+import { VELHAN } from "./velhan";
 
 export interface WorldTemplate {
   key: string;
@@ -24,7 +25,7 @@ export interface WorldTemplate {
   links: { from: string; to: string; kind: string; hidden?: boolean; travelDays?: number }[];
 }
 
-export const WORLD_TEMPLATES: Record<string, WorldTemplate> = { [KARACAM_VADISI.key]: KARACAM_VADISI };
+export const WORLD_TEMPLATES: Record<string, WorldTemplate> = { [KARACAM_VADISI.key]: KARACAM_VADISI, [VELHAN.key]: VELHAN };
 
 export function templateMapData(t: WorldTemplate): WorldMapData {
   return {

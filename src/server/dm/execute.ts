@@ -25,19 +25,28 @@ import { changeAttitude, completeObjective, QUEST_STATUS_LABELS, setQuestStatus 
 import { DISCOVERY_LABELS } from "@/engine/map";
 import { db } from "@/server/db";
 import { monsterLookup } from "@/server/codex/monsters";
+import type { MonsterDef } from "@/content/srd/monsters";
 import { codexEvents, revealCodex } from "@/server/codex/discovery";
 
 /** Tek bir savaşçının canavar tanımı (SRD ya da oturum sahibinin homebrew canavarı). */
 async function monsterDef(ctx: DmContext, key: string) {
-  const def = (await monsterLookup(ctx.userId, [key]))[key];
+  const def = (await lookupFor(ctx, [key]))[key];
   if (!def) reject(`Canavar tanımı bulunamadı: ${key}`);
   return def!;
+}
+
+/** SRD + kullanıcının homebrew'u + (hazır macerada) modüle gömülü canavarlar. */
+async function lookupFor(ctx: DmContext, keys: string[]) {
+  const base = await monsterLookup(ctx.userId, keys.filter((k) => !ctx.monsters?.[k]));
+  return ctx.monsters ? { ...base, ...ctx.monsters } : base;
 }
 
 export interface DmContext {
   userId: string;
   sessionId: string;
   characterId: string;
+  /** Hazır maceranın kendi canavarları (oyun kitabı modunda) */
+  monsters?: Record<string, MonsterDef>;
 }
 
 class ToolRejection extends Error {}
@@ -557,7 +566,7 @@ async function startCombat(ctx: DmContext, a: DmToolInput<"start_combat">): Prom
   const c = await getOwnedCharacter(ctx.characterId, ctx.userId);
   if (c.currentHp <= 0) reject("Oyuncu 0 CP'de; yeni savaş başlatılamaz.");
   const sheet = sheetFor(c);
-  const lookup = await monsterLookup(ctx.userId, a.monsters.map((m) => m.key));
+  const lookup = await lookupFor(ctx, a.monsters.map((m) => m.key));
   const monsters = instantiateMonsters(a.monsters, lookup);
   const entries = [
     { id: "player", dexMod: sheet.initiative, mode: (a.player_advantage ?? "none") as AdvantageMode, name: c.name },
@@ -651,7 +660,7 @@ async function endCombat(ctx: DmContext, a: DmToolInput<"end_combat">): Promise<
   let text = `Savaş bitti (${labels[a.outcome]}).`;
   if (a.outcome === "victory") {
     const defeated = combat!.combatants.filter((x) => x.kind === "monster" && x.isDefeated);
-    const lookup = await monsterLookup(ctx.userId, defeated.map((x) => x.refId));
+    const lookup = await lookupFor(ctx, defeated.map((x) => x.refId));
     const xp = encounterXp(defeated, lookup);
     // Yenilen canavarlar Bestiary'de tamamen açılır.
     const kinds = [...new Set(defeated.map((x) => x.refId))].filter((k) => lookup[k]);

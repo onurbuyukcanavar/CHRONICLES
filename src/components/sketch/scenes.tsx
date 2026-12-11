@@ -6,6 +6,7 @@ import type { SceneSketchKey } from "@/content/sketches";
 import { Erase, Fill, Ink, Mask, Shade, Wash } from "./SketchFrame";
 import { DAWN, LAMP, Person, ROT, circle, poly } from "./parts";
 import { MORE_SCENES } from "./scenes-more";
+import { KUL_SCENES } from "./scenes-kul";
 
 export { wolf };
 
@@ -267,6 +268,7 @@ const DRAW: Record<SceneSketchKey, (p: { r: Rng }) => ReactNode> = {
   "karacam-kript": Kript,
   "karacam-safak": Safak,
   ...MORE_SCENES,
+  ...KUL_SCENES,
 };
 
 /** Sahne çizimi (yalnızca içerik; çerçeve SketchSvg ile verilir). Aynı anahtar her zaman aynı çizimi verir. */

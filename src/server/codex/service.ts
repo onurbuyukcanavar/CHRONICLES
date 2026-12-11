@@ -1,4 +1,5 @@
 import "server-only";
+import { ADVENTURE_MODULES } from "@/content/adventures";
 // Dünya Ansiklopedisi ve kodeks favorileri. DM (sahibi) her şeyi görür; oyuncu görünümü bir karakterin
 // maceralarında öğrendikleriyle sınırlıdır ve sunucuda filtrelenir (sırlar istemciye hiç gitmez).
 import type { Prisma } from "@prisma/client";
@@ -95,7 +96,9 @@ export async function characterCodex(userId: string, characterId: string): Promi
     monsterCatalog(userId),
     db.encyclopediaEntry.findMany({ where: { ownerId: userId }, include: { world: { select: { name: true } } }, orderBy: { title: "asc" } }),
   ]);
-  const mv = monsters.map((m) => playerMonsterView(m, known.get(`monster:${m.key}`) ?? "unknown")).filter((v): v is PlayerMonsterView => !!v);
+  // Hazır maceraların kendi canavarları yalnızca karşılaşıldıysa listeye girer.
+  const moduleMonsters = ADVENTURE_MODULES.flatMap((m) => Object.values(m.monsters ?? {})).filter((m) => known.has(`monster:${m.key}`));
+  const mv = [...monsters, ...moduleMonsters].map((m) => playerMonsterView(m, known.get(`monster:${m.key}`) ?? "unknown")).filter((v): v is PlayerMonsterView => !!v);
   const ev = entries
     .map((e) => {
       const v = playerEntryView(e, known.get(`entry:${e.id}`) ?? "unknown");
